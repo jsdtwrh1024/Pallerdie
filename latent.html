@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>潜空间投影 · 3D 演示</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%230b0b0b'/%3E%3Crect x='14' y='14' width='34' height='34' fill='%23ff2d78'/%3E%3Crect x='52' y='52' width='34' height='34' fill='%2300c8e0'/%3E%3C/svg%3E">
+<!-- 本页样式自包含；不引入 style.css，避免全局 h1 重影等样式污染 -->
+<style>
+  :root{
+    /* 赛博朋克：深底霓虹。paper/paper-2 为面板底色，ink 为亮字色 */
+    --paper:#0d0d18;--paper-2:#12121f;--ink:#e6f7ff;--mute:#7d8fa8;--ink-2:#a9c6d8;
+    --pink:#ff2d78;--cyan:#00e5ff;--yellow:#ffe600;--blue:#1f5fd0;--green:#12d98a;--violet:#7b5cff;
+    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:var(--sans)}
+  #app{position:fixed;inset:0}
+  canvas{display:block}
+  /* 赛博朋克扫描线 + 暗角 */
+  .scanlines{position:fixed;inset:0;z-index:2;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px);
+    mix-blend-mode:multiply;opacity:.5}
+  .scanlines::after{content:"";position:absolute;inset:0;
+    background:radial-gradient(ellipse at center,transparent 45%,rgba(3,3,12,.72) 100%)}
+
+  /* ---------- 顶栏 ---------- */
+  .bar{position:fixed;left:0;right:0;z-index:10;padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .bar.top{top:0;border-bottom:1.5px solid var(--cyan);background:rgba(10,10,20,.9);backdrop-filter:blur(6px);box-shadow:0 0 12px rgba(0,229,255,.25)}
+  .bar h1{font-size:15px;margin:0;font-weight:900;letter-spacing:-.01em}
+  .bar .sub{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:var(--mute)}
+  .bar a{color:var(--ink);text-decoration:none;font-family:var(--mono);font-size:11px;
+    border:2px solid var(--ink);padding:5px 10px;box-shadow:3px 3px 0 var(--ink);background:var(--paper)}
+  .bar a:hover{background:var(--yellow);color:#000}
+  .seg{display:flex;gap:6px}
+  .seg button{font-family:var(--mono);font-size:11px;letter-spacing:.06em;cursor:pointer;
+    border:1.5px solid var(--mute);background:rgba(10,10,20,.7);color:var(--ink);padding:6px 11px;transition:background .15s,color .15s}
+  .seg button:hover{background:var(--yellow);color:#000}
+  .seg button.on{background:var(--cyan);color:#001018;border-color:var(--cyan);box-shadow:0 0 10px rgba(0,229,255,.5)}
+  .sep{width:1px;height:22px;background:var(--ink);opacity:.25}
+
+  /* ---------- 说明抽屉（右上角展开 / 折叠） ---------- */
+  .guide{
+    position:fixed;z-index:9;right:18px;top:70px;width:min(360px,calc(100vw - 36px));
+    max-height:calc(100vh - 170px);display:flex;flex-direction:column;
+    background:rgba(12,12,24,.95);border:1.5px solid var(--cyan);box-shadow:0 0 20px rgba(0,229,255,.22);backdrop-filter:blur(8px);
+    transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s;
+  }
+  .guide.is-folded{transform:translateX(calc(100% + 24px));opacity:0;pointer-events:none}
+  .guide__hd{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1.5px solid var(--cyan);background:linear-gradient(90deg,#0a0a18,#16162c);color:var(--cyan)}
+  .guide__hd h2{font-size:13px;margin:0;font-weight:900;letter-spacing:.02em;flex:1}
+  .guide__hd .no{font-family:var(--mono);font-size:10px;color:var(--pink)}
+  .guide__hd button{cursor:pointer;border:1.5px solid var(--cyan);background:transparent;color:var(--cyan);font:11px var(--mono);padding:2px 8px}
+  .guide__hd button:hover{background:#fff;color:var(--ink)}
+  .guide__tabs{display:flex;border-bottom:2px solid var(--ink)}
+  .guide__tabs button{flex:1;border:0;background:transparent;color:var(--mute);cursor:pointer;
+    font:10.5px var(--mono);letter-spacing:.08em;padding:8px 4px;border-right:1px solid var(--ink)}
+  .guide__tabs button:last-child{border-right:0}
+  .guide__tabs button.on{background:var(--cyan);color:#001018;font-weight:700}
+  .guide__bd{overflow-y:auto;padding:14px 16px 16px;line-height:1.75;font-size:12.5px;color:var(--ink-2)}
+  .guide__bd::-webkit-scrollbar{width:7px}
+  .guide__bd::-webkit-scrollbar-thumb{background:var(--ink);border-radius:0}
+  .guide__bd section{display:none}
+  .guide__bd section.on{display:block}
+  .guide__bd h3{font-size:12px;margin:0 0 6px;font-family:var(--mono);letter-spacing:.06em}
+  .guide__bd p{margin:0 0 10px;color:var(--ink-2)}
+  .guide__bd p:last-child{margin-bottom:0}
+  .guide__bd b{color:var(--cyan)}
+  .guide__bd em{font-style:normal;background:var(--yellow);color:#000;padding:0 2px}
+  .guide__steps{margin:0 0 12px;padding:0;list-style:none;counter-reset:g}
+  .guide__steps li{counter-increment:g;position:relative;padding-left:26px;margin-bottom:8px;font-size:12px;color:var(--ink-2)}
+  .guide__steps li::before{content:counter(g);position:absolute;left:0;top:1px;width:17px;height:17px;line-height:15px;text-align:center;
+    border:1px solid var(--cyan);font:10px var(--mono);font-weight:700;color:var(--cyan)}
+  .guide__stat{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:4px 0 12px}
+  .guide__stat div{border:1px solid var(--cyan);padding:6px 8px;background:rgba(0,229,255,.05)}
+  .guide__stat b{display:block;font:900 15px var(--mono)}
+  .guide__stat span{font:9.5px var(--mono);letter-spacing:.08em;color:var(--mute)}
+  .guide__key{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11.5px;color:var(--ink-2)}
+  .guide__key i{width:13px;height:13px;flex:0 0 13px;border:2px solid var(--ink);display:inline-block}
+  .guide__key i.dot{border-radius:50%}
+  .guide__key i.dash{height:0;border-top:2px dashed var(--ink);border-left:0;border-right:0;border-bottom:0}
+  .formula{display:block;background:var(--ink);color:var(--yellow);font:11.5px var(--mono);
+    padding:9px 10px;margin:8px 0 10px;letter-spacing:.02em;overflow-x:auto;white-space:nowrap}
+  .guide__open{position:fixed;z-index:9;right:18px;top:70px;border:2px solid var(--ink);background:var(--yellow);
+    box-shadow:4px 4px 0 var(--ink);cursor:pointer;font:11px var(--mono);padding:8px 12px;opacity:0;pointer-events:none;transition:opacity .3s}
+  .guide__open.show{opacity:1;pointer-events:auto}
+
+  /* ---------- 当前帧预览 ---------- */
+  .live{
+    position:fixed;z-index:9;left:22px;bottom:96px;width:min(340px,calc(100vw - 44px));
+    display:flex;gap:10px;align-items:stretch;padding:8px;background:rgba(12,12,24,.92);
+    border:1.5px solid var(--cyan);box-shadow:0 0 16px rgba(0,229,255,.25);backdrop-filter:blur(6px);
+  }
+  .live img{width:82px;height:108px;object-fit:cover;border:1.5px solid var(--ink);background:#ddd;flex:0 0 82px}
+  .live__tx{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center}
+  .live__tx .k{font:9.5px var(--mono);letter-spacing:.14em;color:var(--mute)}
+  .live__tx .t{font:900 20px var(--mono);margin:2px 0 4px}
+  .live__tx .d{font-size:11.5px;line-height:1.55;color:var(--ink-2)}
+  .live__tx .d b{color:var(--pink)}
+
+  /* ---------- 图例 ---------- */
+  .legend{position:fixed;z-index:8;right:20px;bottom:96px;display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end;
+    font:10px var(--mono);color:var(--ink-2);background:rgba(10,10,20,.85);padding:6px 10px;border:1.5px solid var(--mute)}
+  .legend i{display:inline-block;width:9px;height:9px;margin-right:4px;vertical-align:middle;border:1.5px solid var(--ink)}
+
+  /* ---------- 底栏 ---------- */
+  .bar.bottom{bottom:0;border-top:1.5px solid var(--cyan);background:rgba(10,10,20,.92);backdrop-filter:blur(6px);box-shadow:0 0 12px rgba(0,229,255,.25)}
+  .slider{display:flex;align-items:center;gap:12px;flex:1;min-width:220px}
+  .slider input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:4px;background:linear-gradient(90deg,var(--pink),var(--cyan));outline:none}
+  .slider input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;
+    background:var(--pink);border:1.5px solid var(--cyan);box-shadow:0 0 10px var(--pink);cursor:grab}
+  .slider .val{font:11px var(--mono);min-width:74px;text-align:right}
+
+  /* ---------- 3D 浮标 ---------- */
+  .lbl{position:fixed;z-index:5;font:10.5px var(--mono);letter-spacing:.05em;
+    background:rgba(10,10,20,.85);border:1px solid var(--cyan);padding:2px 6px;pointer-events:none;color:var(--cyan);
+    white-space:nowrap;transform:translate(-50%,-140%)}
+  .lbl.hot{background:var(--pink);color:#fff;border-color:var(--pink)}
+  .lbl.soft{background:transparent;border:0;padding:0;color:var(--cyan)}
+  .lbl.axis{background:rgba(10,10,20,.7);border:1px solid var(--mute);color:var(--mute);font-size:9.5px}
+
+  /* 悬停详情卡：赛博霓虹风 */
+  .tip{position:fixed;z-index:12;pointer-events:none;display:none;width:206px;
+    border:1.5px solid var(--cyan);box-shadow:0 0 18px rgba(0,229,255,.35),4px 4px 0 var(--pink);
+    background:rgba(8,8,18,.96);color:#d8f6ff}
+  .tip img{display:block;width:100%;height:auto;border-bottom:1px solid var(--cyan)}
+  .tip span{display:block;font:9.5px/1.6 var(--mono);padding:6px 8px;color:#9fe8ff}
+  .tip span b{display:block;color:var(--yellow);font-size:11px;letter-spacing:.04em;margin-bottom:2px}
+  .tip span em{font-style:normal;color:var(--pink)}
+
+  /* ---------- 六张生成图对照 ---------- */
+  .styles-open{font:11px var(--mono);letter-spacing:.06em;cursor:pointer;border:2px solid var(--ink);
+    background:var(--cyan);color:var(--ink);padding:6px 11px;box-shadow:3px 3px 0 var(--ink)}
+  .styles-open:hover{background:var(--yellow)}
+  .styles{position:fixed;inset:0;z-index:20;background:rgba(11,11,11,.55);display:grid;place-items:center;padding:20px}
+  .styles[hidden],.stylight[hidden]{display:none}
+  .styles__box{width:min(940px,96vw);max-height:92vh;overflow-y:auto;background:var(--paper-2);
+    border:2px solid var(--ink);box-shadow:10px 10px 0 var(--ink)}
+  .styles__hd{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;
+    border-bottom:2px solid var(--ink);background:var(--ink);color:#fff}
+  .styles__hd h2{font-size:17px;margin:0}
+  .styles__sub{font:9.5px var(--mono);letter-spacing:.14em;color:var(--yellow);margin:3px 0 0}
+  .styles__hd button,.stylight__close{border:2px solid #fff;background:transparent;color:#fff;
+    cursor:pointer;font:18px/1 var(--mono);width:32px;height:32px}
+  .styles__hd button:hover,.stylight__close:hover{background:#fff;color:var(--ink)}
+  .styles__lead{padding:14px 18px;border-bottom:1.5px solid var(--ink)}
+  .styles__lead p{font-size:12.5px;line-height:1.75;color:var(--ink-2);margin:0 0 8px}
+  .styles__lead strong{color:var(--ink)}
+  .styles__lead em{font-style:normal;background:var(--yellow);padding:0 2px}
+  .styles__formula{font:11px var(--mono);background:var(--ink);color:var(--yellow);padding:8px 10px;margin:6px 0}
+  .styles__note{font:10px var(--mono)!important;color:var(--mute)!important;margin:6px 0 0!important}
+  .styles__grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px 18px}
+  .stcard{border:2px solid var(--ink);background:#fff;overflow:hidden;cursor:pointer;transition:transform .15s,box-shadow .15s}
+  .stcard:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 var(--pink)}
+  .stcard img{display:block;width:100%;height:150px;object-fit:cover;object-position:top center;border-bottom:2px solid var(--ink)}
+  .stcard__bd{padding:8px 10px}
+  .stcard__t{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+  .stcard__t b{font-size:13px}
+  .stcard__t span{font:9.5px var(--mono);color:var(--mute);letter-spacing:.08em}
+  .stcard__m{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;font:10px var(--mono);color:var(--ink-2)}
+  .stcard__m i{font-style:normal;color:var(--mute)}
+  .stcard__note{font-size:10.5px;line-height:1.5;color:var(--mute);margin:6px 0 0}
+  .styles__foot{padding:10px 18px;border-top:1.5px solid var(--ink);font:10px var(--mono);color:var(--mute)}
+
+  .stylight{position:fixed;inset:0;z-index:30;background:rgba(11,11,11,.9);display:grid;place-items:center;padding:20px}
+  .stylight__close{position:absolute;top:18px;right:20px}
+  .stylight__body{width:min(900px,96vw)}
+  .stylight__pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .stylight__pair figure{margin:0;border:2px solid #fff;background:#fff}
+  .stylight__pair img{display:block;width:100%;max-height:66vh;object-fit:contain}
+  .stylight__pair figcaption{font:10px var(--mono);letter-spacing:.1em;padding:6px 8px;background:var(--ink);color:#fff}
+  .stylight__meta{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap}
+  .stylight__meta span{font:11px var(--mono);border:1.5px solid #fff;color:#fff;padding:5px 9px}
+  .stylight__meta b{color:var(--yellow)}
+  .stylight__hint{font:10.5px var(--mono);color:#bbb;margin-top:12px}
+
+  @media (max-width:820px){
+    .guide{top:60px;right:10px;max-height:calc(100vh - 190px)}
+    .live{left:10px;bottom:90px;width:calc(100vw - 20px)}
+    .live img{width:60px;height:80px;flex-basis:60px}
+    .legend{display:none}
+    .bar{padding:9px 12px;gap:9px}
+    .bar h1{font-size:13px}
+    .bar .sub{display:none}
+    .styles__grid{grid-template-columns:repeat(2,1fr);padding:12px}
+    .stcard img{height:110px}
+    .stylight__pair{grid-template-columns:1fr;gap:8px}
+    .stylight__pair img{max-height:34vh}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div class="bar top">
+  <h1>潜空间投影</h1>
+  <span class="sub">3D / PCA</span>
+  <div class="seg" id="imgSeg">
+    <button data-i="0" class="on">01</button>
+    <button data-i="1">02</button>
+    <button data-i="2">03</button>
+  </div>
+  <div class="sep"></div>
+  <div class="seg" id="modeSeg">
+    <button data-m="fwd" class="on">前向加噪</button>
+    <button data-m="rev">反向（示意）</button>
+  </div>
+  <button id="stylesOpen" class="styles-open">◧ 生成图 ×6</button>
+  <a href="index.html">← 返回</a>
+</div>
+
+<!-- 右：读图手册 -->
+<button class="guide__open" id="guideOpen">? 读图手册</button>
+<aside class="guide" id="guide">
+  <div class="guide__hd">
+    <h2>读图手册 / FIELD GUIDE</h2>
+    <span class="no">v3</span>
+    <button id="guideFold" title="收起">—</button>
+  </div>
+  <nav class="guide__tabs" id="guideTabs">
+    <button data-tab="intro" class="on">01 这是什么</button>
+    <button data-tab="how">02 怎么读</button>
+    <button data-tab="caveat">03 注意</button>
+  </nav>
+  <div class="guide__bd" id="guideBd">
+    <section data-panel="intro" class="on">
+      <h3>一句话</h3>
+      <p>把每张图加噪的过程当成一条轨迹，投到三维里看：<b>蓝点是原图，粉点是噪点，中间的线是它怎么一步步变过去的。</b></p>
+      <div class="guide__stat">
+        <div><b id="stDim">12288</b><span>原图维度 64×64×3</span></div>
+        <div><b id="stPc">38.5%</b><span>前三主成分方差</span></div>
+        <div><b id="stStep">25</b><span>时间步 t = 0…1</span></div>
+        <div><b id="stImg">3</b><span>基准图 / 轨迹</span></div>
+      </div>
+      <h3>怎么来的</h3>
+      <ol class="guide__steps">
+        <li>把 3 张 64×64 的图拉成 12288 维向量。</li>
+        <li>按扩散前向公式，在 25 个时刻各加一次噪声，得到 25 个点。</li>
+        <li>把 3×25 个点放进 PCA，取前三个主成分当坐标轴。</li>
+        <li>把坐标缩放后交给 Three.js 画出来——就是你看到的这个。</li>
+      </ol>
+      <p>所以这里显示的不是模型“脑子里的完整潜空间”，而是<em>加噪轨迹在三维里的一张投影照片</em>。</p>
+    </section>
+    <section data-panel="how">
+      <h3>颜色</h3>
+      <div class="guide__key"><i class="dot" style="background:var(--blue)"></i>蓝球 <b>z₀</b>：原图的潜向量，还没加噪</div>
+      <div class="guide__key"><i class="dot" style="background:var(--pink)"></i>粉球 <b>当前点 / 噪声端</b>：滑块停在哪，它就在哪</div>
+      <div class="guide__key"><i class="dot" style="background:var(--green)"></i>绿箭头 <b>更新方向</b>：反向时往回走的一步</div>
+      <div class="guide__key"><i class="dash"></i>粉虚线 <b>反向示意</b>：前向轨迹倒放</div>
+      <div class="guide__key"><i class="dot" style="background:var(--mute)"></i>小灰点 <b>每 4 步一个</b>：看得出走的方向</div>
+      <h3 style="margin-top:12px">操作</h3>
+      <p>按住鼠标左键拖 = 转视角；滚轮 = 缩放；悬停蓝球 = 看原图；拖底部滑块 = 移动当前点；点「播放」= 自动走完整条轨迹。</p>
+      <p>底栏左侧那张小图是<em>同一时刻的加噪示意帧</em>：t 越大，画面越接近纯噪声，和 3D 里的位移是同一件事的两种看法。</p>
+      <span class="formula">x_t = √ᾱ_t · x₀ + √(1−ᾱ_t) · ε</span>
+      <p>前向就按这个公式算：ᾱ_t 随 t 递减，原图权重 √ᾱ_t 越来越小，噪声权重 √(1−ᾱ_t) 越来越大。</p>
+    </section>
+    <section data-panel="caveat">
+      <h3>三个“不等于”</h3>
+      <p><b>投影 ≠ 全貌。</b>12288 维压到 3 维，前三个主成分只解释约 38% 的方差。剩下的 62% 还在，只是这张图装不下。轨迹的形状、点之间的距离都是近似。</p>
+      <p><b>三张图 ≠ 三个类别。</b>它们只是内容相近的插画，放进来是为了看加噪时各自往哪走，不代表模型把这些图“认成了三类”。</p>
+      <p><b>反向 ≠ 真的去噪。</b>粉色虚线是把前向轨迹倒过来画，用来说明“从噪声回到图”的方向；真实采样要跑网络逐步预测噪声，路径不会严格贴着这条线。</p>
+      <h3 style="margin-top:12px">关于噪声端</h3>
+      <p>t = 1 时 x_t 接近各向同性高斯噪声，原图信息几乎没了。三条轨迹的终点在投影里分得挺开——那是 PCA 放大的差异，别理解成“噪声还带着原图记忆”。</p>
+      <p style="color:var(--mute);font-size:11px">数据由 latent.json 提供 · PCA 在 3 张图的前向轨迹上拟合。</p>
+    </section>
+  </div>
+</aside>
+
+<!-- 六张生成图 vs 原图：数学差异对照 -->
+<div class="styles" id="stylesPanel" hidden>
+  <div class="styles__box">
+    <div class="styles__hd">
+      <div>
+        <h2>六种画法 vs 原图</h2>
+        <p class="styles__sub">GENERATED STYLES · 数学差异对照</p>
+      </div>
+      <button id="stylesClose" title="关闭">×</button>
+    </div>
+    <div class="styles__lead">
+      <p>六张图都从同一张原图（散华）重画而来。下面标的是<strong>逐像素统计差异</strong>：把两张图缩到同样大小，逐像素比颜色。数值越低只代表<em>像素值更接近</em>，不代表看起来更像——这正是像素指标的局限。</p>
+      <div class="styles__formula">
+        MSE = 平均(原图像素 − 生成图像素)² &nbsp;·&nbsp; PSNR = 10·log₁₀(255² / MSE) dB
+      </div>
+      <p class="styles__note">以 256×338 归一化计算 · Δ均值/Δ标准差 = 两图 RGB 通道均值与离散度之差</p>
+    </div>
+    <div class="styles__grid" id="stylesGrid"></div>
+    <div class="styles__foot">点任意一张 → 放大与原图对照 · 数值由脚本实测，改生成图后请重算</div>
+  </div>
+</div>
+
+<!-- 生成图放大对照 -->
+<div class="stylight" id="stylight" hidden>
+  <button class="stylight__close" id="stylightClose" title="关闭">×</button>
+  <div class="stylight__body">
+    <div class="stylight__pair">
+      <figure><img id="stylightOrig" src="assets/source.jpg" alt="原图"><figcaption>原图 SOURCE</figcaption></figure>
+      <figure><img id="stylightGen" src="assets/style_cel.jpg" alt="生成图"><figcaption id="stylightName">生成图</figcaption></figure>
+    </div>
+    <div class="stylight__meta" id="stylightMeta"></div>
+    <p class="stylight__hint">左右并排看：内容守住了多少，风格换掉了多少</p>
+  </div>
+</div>
+
+<!-- 左下：当前帧 -->
+<div class="live" id="live">
+  <img id="liveImg" src="assets/noise_f1.jpg" alt="当前时刻的加噪示意帧">
+  <div class="live__tx">
+    <span class="k">CURRENT FRAME / 当前帧</span>
+    <span class="t" id="liveT">t = 0.00</span>
+    <span class="d" id="liveD">起点：<b>原图</b>，还没加噪声。</span>
+  </div>
+</div>
+
+<div class="legend">
+  <span><i style="background:var(--blue)"></i>z₀ 原图</span>
+  <span><i style="background:var(--pink)"></i>当前点 / ε</span>
+  <span><i style="background:var(--green)"></i>更新方向</span>
+</div>
+
+<div class="bar bottom">
+  <div class="slider">
+    <input type="range" id="tRange" min="0" max="24" value="0" step="1">
+    <span class="val" id="tVal">t = 0.00</span>
+  </div>
+  <div class="seg">
+    <button id="btnPlay">▶ 播放</button>
+    <button id="btnSpeed" title="播放速度">1×</button>
+    <button id="btnSpin" title="自动旋转">↻ 旋转</button>
+    <button id="btnReset">复位视角</button>
+  </div>
+</div>
+
+<div class="tip" id="tip"><img id="tipImg" src="assets/source.jpg" alt=""><span id="tipTxt">01</span></div>
+<div class="scanlines" aria-hidden="true"></div>
+
+<script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+<script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* ============================================================
+   数据：优先读 assets/latent.json（本地服务器打开时自动生效）；
+   file:// 直接打开时 CORS 会拦 fetch，退回下面的内联副本。
+   改数据时两处保持一致即可。
+   ============================================================ */
+const INLINE_DATA = {"dims":12288,"steps":25,"explained":[0.16554223892115935,0.12579546484124848,0.0839403870238022],"anchors":[{"name":"source","p":[-26.44824919102374,-0.7955931528130441,-8.666816800322291],"img":"source.jpg"},{"name":"chun","p":[0.7526788316196993,1.4722042607133274,5.549074198034779],"img":"chun.jpg"},{"name":"keleta","p":[0.0010124205323799873,-0.8388609594517418,5.2013969962809625],"img":"keleta.jpg"}],"tracks":[{"name":"source","forward":[[-26.44824919102374,-0.7955931528130441,-8.666816800322291],[-34.7818265002015,-0.781709350764273,-9.140957271631867],[-37.79664464381774,-0.7590341417670461,-9.05323997056755],[-39.92209531242737,-0.734358775646599,-8.863787222649359],[-41.577800133396664,-0.7082850102408124,-8.615577871726929],[-42.925392005643396,-0.681010925624165,-8.324671761912336],[-44.046911146088334,-0.6526050022087024,-7.998749582812791],[-44.990239099828145,-0.6230748469692772,-7.641818803857086],[-45.7856862041828,-0.592391063671431,-7.255913828572898],[-46.45335501626738,-0.56049640519507,-6.841829511741578],[-47.0068336197924,-0.5273085905811904,-6.399463026711126],[-47.45519347479674,-0.4927195616882037,-5.927965498250994],[-47.8041046094982,-0.45659202360103884,-5.425781929314165],[-48.056433726828736,-0.41875319537170796,-4.890608087261466],[-48.21249122060266,-0.3789850020449895,-4.319266561006444],[-48.26998573081134,-0.33700908471107793,-3.7074829200182817],[-48.223665437989396,-0.29246359795321253,-3.049515774749358],[-48.064532825751634,-0.24486607746718123,-2.337547558931268],[-47.778360429108794,-0.19355099904356093,-1.5606467538844668],[-47.342887426889,-0.13755748346857993,-0.7028906224196372],[-46.7221801790083,-0.07540805691148711,0.2603427726842312],[-45.8538820818955,-0.004612702227596743,1.370695490244174],[-44.614242671089436,0.0796870705594673,2.7095883078713627],[-42.68074480424639,0.19003910221511633,4.487540510757999],[-36.64275821810219,0.4585657072520094,8.922407232662819]],"reverse":[[-36.64275821810219,0.4585657072520094,8.922407232662819],[-36.21798700864059,0.406309088082632,8.189522897955104],[-35.79321579917897,0.35405246891325487,7.45663856324739],[-35.36844458971737,0.30179584974387685,6.7237542285396765],[-34.94367338025579,0.24953923057449964,5.9908698938319676],[-34.518902170794185,0.1972826114051222,5.257985559124254],[-34.09413096133259,0.14502599223574525,4.525101224416542],[-33.66935975187097,0.09276937306636865,3.79221688970883],[-33.24458854240936,0.04051275389699042,3.059332555001115],[-32.81981733294775,-0.011743865272386293,2.326448220293403],[-32.39504612348615,-0.0640004844417638,1.59356388558569],[-31.970274914024557,-0.11625710361114071,0.8606795508779768],[-31.54550370456296,-0.16851372278051766,0.12779521617026368],[-31.120732495101347,-0.2207703419498955,-0.6050891185374492],[-30.695961285639758,-0.2730269611192728,-1.3379734532451617],[-30.27119007617815,-0.3252835802886499,-2.0708577879528756],[-29.846418866716558,-0.37754019945802664,-2.803742122660587],[-29.42164765725496,-0.4297968186274036,-3.5366264573682997],[-28.99687644779336,-0.48205343779678117,-4.269510792076015],[-28.572105238331744,-0.5343100569661585,-5.0023951267837266],[-28.147334028870148,-0.5865666761355355,-5.735279461491439],[-27.722562819408544,-0.6388232953049133,-6.468163796199152],[-27.297791609946938,-0.6910799144742893,-7.201048130906866],[-26.873020400485355,-0.7433365336436661,-7.933932465614578],[-26.44824919102374,-0.795593152813044,-8.666816800322291]],"eps":[-44.348990321384434,-0.06840312787086493,-4.612909352508891],"center":[0.0,0.0,0.0],"update":[-8.333577309177755,0.013883802048771154,-0.4741404713095765]},{"name":"chun","forward":[[0.7526788316196993,1.4722042607133274,5.549074198034779],[3.661653442062112,9.846485574399061,-2.116572082953308],[4.955572285956183,13.303130631643368,-5.189589666601786],[5.986686058884025,15.95030746513548,-7.503662731779267],[6.883670659050986,18.178213247138082,-9.422684991328852],[7.696551659906034,20.13796254861276,-11.087396230288551],[8.451159286321625,21.90703245989118,-12.569776462728019],[9.163011765341121,23.53142428877619,-13.91238540535453],[9.84240069389891,25.041085880310693,-15.14274563111433],[10.496668270176903,26.45679275741813,-16.279751997358147],[11.131373762403484,27.79364243527877,-17.336916575028617],[11.750955518941417,29.062999483111483,-18.32416246314391],[12.359142160987954,30.273654915411054,-19.248876803814856],[12.959233237936306,31.432554311354828,-20.116550172124523],[13.554314027750735,32.545273384059904,-20.931163396707348],[14.147445823088313,33.6163368269221,-21.695401654048005],[14.741866386066022,34.649433699837346,-22.410728768730724],[15.341241845787243,35.64755842497246,-23.077317842127094],[15.950036836511178,36.613089872121265,-23.693788551017754],[16.57413640778958,37.547804236321525,-24.256615141961113],[17.22203334542612,38.452788234756994,-24.7588564018693],[17.907454442494267,39.32814009061128,-25.187212131466467],[18.65650426044646,40.172044128279914,-25.51387578609077],[19.535652161679227,40.97700277113008,-25.664436741985234],[21.2399932984752,41.649900289950814,-24.842292011183137]],"reverse":[[21.2399932984752,41.649900289950814,-24.842292011183137],[20.386355195689546,39.97582962206593,-23.57598508579906],[19.532717092903898,38.30175895418103,-22.309678160414983],[18.679078990118267,36.62768828629613,-21.0433712350309],[17.82544088733262,34.95361761841125,-19.77706430964682],[16.971802784546977,33.27954695052635,-18.510757384262735],[16.118164681761325,31.605476282641447,-17.24445045887866],[15.264526578975678,29.931405614756564,-15.97814353349458],[14.410888476190028,28.257334946871648,-14.711836608110493],[13.557250373404386,26.58326427898675,-13.44552968272642],[12.703612270618738,24.909193611101855,-12.17922275734234],[11.849974167833093,23.23512294321696,-10.91291583195826],[10.996336065047448,21.561052275332067,-9.64660890657418],[10.142697962261801,19.886981607447172,-8.380301981190101],[9.289059859476158,18.21291093956228,-7.113995055806021],[8.435421756690513,16.538840271677387,-5.847688130421941],[7.5817836539048615,14.864769603792489,-4.581381205037859],[6.728145551119223,13.190698935907594,-3.3150742796537807],[5.874507448333574,11.516628268022696,-2.0487673542696996],[5.020869345547929,9.842557600137805,-0.7824604288856194],[4.1672312427622815,8.16848693225291,0.4838464964984596],[3.3135931399766365,6.494416264368015,1.7501534218825396],[2.4599550371909924,4.820345596483118,3.0164603472666194],[1.6063169344053447,3.146274928598224,4.2827672726507],[0.7526788316196992,1.472204260713327,5.54907419803478]],"eps":[13.533762500966121,41.12293238224728,-38.37760935027579],"center":[0.0,0.0,0.0],"update":[2.908974610442413,8.374281313685733,-7.665646280988087]},{"name":"keleta","forward":[[0.0010124205323799873,-0.8388609594517418,5.2013969962809625],[3.160552891186148,-9.762100588048275,-1.9681348896216044],[4.567878317378501,-13.440749430066111,-4.831206062225992],[5.690147309513845,-16.25596186198119,-6.9822688362585925],[6.666975307377094,-18.62385180082103,-8.762481291129122],[7.552645118960698,-20.705561318087057,-10.303767553308065],[8.375189154328806,-22.583699688319715,-11.673577727195923],[9.151452636590149,-24.307306454277114,-12.911771860950726],[9.892611298022363,-25.9082981145162,-14.044104513445301],[10.606642390424664,-27.40880591137543,-15.08823279374544],[11.299590635167728,-28.824901539788534,-16.056756902892957],[11.976286969631222,-30.16867038554963,-16.95889947430671],[12.640795335494953,-31.44944650159193,-17.80148943472006],[13.296718090011586,-32.67458709210385,-18.589556721215555],[13.947430348581086,-33.84997681384665,-19.326688178131867],[14.59628832915828,-34.98036360703831,-20.01521835337263],[15.246849708174429,-36.06958201322445,-20.656284073918794],[15.903151471090972,-37.12069341998604,-21.24973547260302],[16.57011911912922,-38.13605345435296,-21.79384960564336],[17.254255097062956,-39.11729529599894,-22.28470345621111],[17.964953917977105,-40.06517722371713,-22.714841556228784],[18.71741190697665,-40.97912953927768,-23.07019882773931],[19.540542857100753,-41.8559008397918,-23.321594209242782],[20.507990144019466,-42.68410019621677,-23.391232115231162],[22.389977448835744,-43.32868162553973,-22.44769996204795]],"reverse":[[22.389977448835744,-43.32868162553973,-22.44769996204795],[21.457103905989765,-41.5582724311194,-21.29565425545092],[20.524230363143804,-39.78786323669909,-20.143608548853877],[19.59135682029782,-38.01745404227874,-18.99156284225684],[18.658483277451857,-36.24704484785841,-17.8395171356598],[17.725609734605886,-34.476635653438066,-16.687471429062757],[16.792736191759907,-32.70622645901773,-15.535425722465728],[15.859862648913932,-30.935817264597404,-14.383380015868687],[14.92698910606796,-29.165408070177065,-13.231334309271645],[13.994115563221987,-27.394998875756738,-12.079288602674612],[13.061242020376017,-25.624589681336396,-10.927242896077574],[12.128368477530035,-23.854180486916057,-9.775197189480533],[11.195494934684062,-22.083771292495733,-8.623151482883493],[10.262621391838094,-20.3133620980754,-7.471105776286459],[9.329747848992119,-18.54295290365507,-6.319060069689419],[8.396874306146142,-16.772543709234732,-5.167014363092381],[7.4640007633001675,-15.002134514814408,-4.014968656495343],[6.5311272204541915,-13.231725320394073,-2.8629229498983055],[5.598253677608221,-11.461316125973736,-1.7108772433012664],[4.66538013476225,-9.690906931553405,-0.5588315367042294],[3.732506591916277,-7.920497737133075,0.5932141698928092],[2.799633049070303,-6.150088542712741,1.7452598764898473],[1.8667595062243272,-4.379679348292403,2.8973055830868866],[0.9338859633783547,-2.6092701538720746,4.049351289683922],[0.0010124205323798346,-0.8388609594517416,5.201396996280962]],"eps":[14.683746668938221,-43.8556514592296,-35.98301725714367],"center":[0.0,0.0,0.0],"update":[3.159540470653768,-8.923239628596534,-7.1695318859025665]}],"notes":"PCA 在 3 张图的前向加噪轨迹上拟合；坐标为投影近似。"};
+const DATA = {"dims":196608,"steps":25,"explained":[0.166268388254943,0.12697274689057705,0.08481217200221104],"anchors":[{"name":"source","p":[-107.632356954105,-0.35655315969857093,-34.01030639936125],"img":"source.jpg"},{"name":"chun","p":[3.203342543243075,-5.364005558631088,21.78141227029542],"img":"chun.jpg"},{"name":"keleta","p":[0.4235288498622546,5.636594273531682,20.466973842523984],"img":"keleta.jpg"}],"tracks":[{"name":"source","forward":[[-107.632356954105,-0.35655315969857093,-34.01030639936125],[-141.0140173914456,-1.289350218319573,-35.59142202489135],[-153.05524970057832,-1.676893122562344,-35.1165893946968],[-161.52702159338398,-1.9747664112692167,-34.26653780301723],[-168.11279564201334,-2.2262482969513666,-33.198024435042875],[-173.46095299632074,-2.448104641982484,-31.969431125214342],[-177.90052943033754,-2.6489362816541386,-30.608489631669123],[-181.62349727602142,-2.8338547846738935,-29.129466131327327],[-184.7513121464413,-3.006192986960795,-27.53936268649319],[-187.36445116126535,-3.1682684209106964,-25.840584536081387],[-189.5172250310958,-3.321771264170295,-24.032172767022672],[-191.2457859586045,-3.467980628766838,-22.110336663951998],[-192.57259155129788,-3.607893931758343,-20.068570310232012],[-193.50879018052086,-3.7423087470260405,-17.897454563447432],[-194.05519172843182,-3.871877115828373,-15.584146693212151],[-194.20205553452854,-3.9971432073349913,-13.111478334919015],[-193.9276061161188,-4.11857069837452,-10.456476035453214],[-193.19481116870048,-4.236563951198177,-7.587932666354011],[-191.9453067931355,-4.351486063926817,-4.462276299730344],[-190.08793489713125,-4.463676956432976,-1.0161020253597015],[-187.47569378966045,-4.573476535169376,2.8485751382609363],[-183.85363471924512,-4.681265014586944,7.29740975479102],[-178.71596198140404,-4.787561165076465,12.654225351084579],[-170.74470393515762,-4.893392674406589,19.756188891030394],[-146.0034022902626,-5.008005667282868,37.422476849030275]],"reverse":[[-146.0034022902626,-5.008005667282868,37.422476849030275],[-144.40460873458935,-4.81419514613352,34.4461108803473],[-142.8058151789161,-4.620384624984179,31.46974491166432],[-141.20702162324287,-4.426574103834831,28.49337894298134],[-139.60822806756966,-4.232763582685484,25.51701297429836],[-138.00943451189642,-4.038953061536138,22.540647005615376],[-136.41064095622326,-3.8451425403867954,19.5642810369324],[-134.81184740054994,-3.6513320192374477,16.587915068249416],[-133.21305384487675,-3.4575214980881026,13.611549099566439],[-131.61426028920354,-3.2637109769387576,10.635183130883462],[-130.01546673353025,-3.0699004557894107,7.658817162200479],[-128.4166731778571,-2.8760899346400657,4.682451193517502],[-126.81787962218381,-2.68227941349072,1.7060852248345229],[-125.21908606651061,-2.488468892341374,-1.2702807438484576],[-123.62029251083733,-2.294658371192027,-4.24664671253144],[-122.02149895516413,-2.1008478500426815,-7.223012681214423],[-120.42270539949091,-1.907037328893336,-10.199378649897403],[-118.82391184381764,-1.7132268077439898,-13.175744618580374],[-117.22511828814442,-1.5194162865946443,-16.15211058726336],[-115.62632473247116,-1.3256057654452995,-19.12847655594634],[-114.02753117679799,-1.131795244295953,-22.104842524629316],[-112.42873762112472,-0.9379847231466072,-25.0812084933123],[-110.82994406545147,-0.7441742019972617,-28.057574461995273],[-109.23115050977827,-0.5503636808479173,-31.033940430678264],[-107.632356954105,-0.3565531596985713,-34.01030639936125]],"eps":[-177.93144395168005,-4.5603574815902785,-16.852277451731563],"center":[0.0,0.0,0.0],"update":[-33.3816604373406,-0.9327970586210022,-1.5811156255301029]},{"name":"chun","forward":[[3.203342543243075,-5.364005558631088,21.78141227029542],[15.591028426393539,-39.378876851862785,-8.717297519628344],[21.08975551898499,-53.405385008061344,-20.934471142236355],[25.467105945011177,-64.14125595507205,-30.13027626651182],[29.271873991437932,-73.1724182070261,-37.75318658580177],[32.717390794301195,-81.11303769502301,-44.36339615208018],[35.913784600571944,-88.27797303055756,-50.2473931888992],[38.92719496375382,-94.85414172697715,-55.57455227552682],[41.801461565209706,-100.96320318577052,-60.45438632900538],[44.567835427407665,-106.68952541357626,-64.96205846273887],[47.24995201315387,-112.09438532137797,-69.15129700954901],[49.866652015438,-117.22387124472402,-73.06153377922608],[52.43373136636697,-122.11359093842565,-76.72209277242204],[54.96513301447356,-126.79162496971864,-80.15473133312254],[57.47385559961349,-131.2804510617109,-83.37517426327744],[59.972754091891446,-135.5982274295756,-86.39395776952449],[62.47537811952643,-139.75964906057288,-89.21671266900314],[64.99701995318368,-143.77649040293724,-91.8438683483948],[67.55624899653857,-147.65787591727752,-94.26957373545463],[70.17748497866091,-151.410241065763,-96.47928095924],[72.89590585843997,-155.0367996715731,-98.44457215508261],[75.7682992404553,-158.5359255861244,-100.11117867819267],[78.90257474329817,-161.89628976783098,-101.36582863544396],[82.57337824412157,-165.0772225157354,-101.90564910340771],[89.65216294971314,-167.59291719365592,-98.48942164286426]],"reverse":[[89.65216294971314,-167.59291719365592,-98.48942164286426],[86.05012876611023,-160.83337920886328,-93.47813689648262],[82.44809458250731,-154.07384122407052,-88.466852150101],[78.84606039890438,-147.3143032392779,-83.45556740371933],[75.24402621530147,-140.5547652544852,-78.4442826573377],[71.64199203169852,-133.79522726969248,-73.432997910956],[68.03995784809564,-127.03568928489976,-68.42171316457436],[64.43792366449269,-120.2761513001071,-63.4104284181927],[60.83588948088976,-113.51661331531437,-58.39914367181107],[57.23385529728689,-106.75707533052166,-53.38785892542941],[53.63182111368395,-99.99753734572892,-48.37657417904775],[50.02978693008103,-93.23799936093613,-43.365289432666096],[46.427752746478106,-86.47846137614351,-38.35400468628445],[42.82571856287518,-79.7189233913508,-33.342719939902786],[39.223684379272285,-72.9593854065581,-28.331435193521127],[35.62165019566935,-66.19984742176541,-23.320150447139483],[32.01961601206644,-59.44030943697271,-18.308865700757817],[28.417581828463497,-52.68077145217999,-13.297580954376173],[24.815547644860594,-45.921233467387324,-8.286296207994516],[21.21351346125768,-39.161695482594595,-3.2750114616128614],[17.61147927765475,-32.402157497801916,1.7362732847687907],[14.00944509405183,-25.642619513009198,6.747558031150445],[10.407410910448917,-18.88308152821648,11.758842777532106],[6.805376726845994,-12.12354354342379,16.770127523913757],[3.2033425432430738,-5.364005558631086,21.78141227029542]],"eps":[57.72412653816626,-167.1452726234075,-152.76417896550225],"center":[0.0,0.0,0.0],"update":[12.387685883150464,-34.0148712932317,-30.498709789923765]},{"name":"keleta","forward":[[0.4235288498622546,5.636594273531682,20.466973842523984],[11.374456810009368,41.06223068832393,-8.902365273292249],[16.31363156113925,55.658151883099855,-20.634917849906977],[20.276915501787276,66.82452370837221,-29.451628791971412],[23.743689139259843,76.2139600300172,-36.74970884141541],[26.90047034294275,84.46642587695221,-43.0694609868239],[29.843705470098644,91.9099819735508,-48.687139199699494],[32.631475919439346,98.73935928827478,-53.766005573771785],[35.30244324236685,105.081277785882,-58.41155626201204],[37.88433912745453,111.02358803100611,-62.69612772175632],[40.398321965952526,116.63006671245613,-66.67134986444375],[42.861459026041956,121.94864872655523,-70.3750247007502],[45.28828058674126,127.01632931642678,-73.83515702270537],[47.691856760914405,131.8622362862902,-77.07239187005455],[50.08464240824324,136.50962759065254,-80.10147468692325],[52.479251658636414,140.9772173688114,-82.93203652063853],[54.88930444942125,145.28005110731658,-85.56882330253065],[57.330523263399996,149.43004397427572,-88.01134061115746],[59.822377229976134,153.43621722961012,-90.25269612567728],[62.39087505965507,157.30457585982265,-92.27705928852151],[65.07392548930818,161.0373926767209,-94.05425874049577],[67.93322140969524,164.63116144770393,-95.52730125548865],[71.08659454374879,168.0705440375024,-96.57786585953671],[74.834807235399,171.3040399645479,-96.89041321874308],[82.32678324127784,173.72939499152113,-93.09223952414378]],"reverse":[[82.32678324127784,173.72939499152113,-93.09223952414378],[78.91414764163554,166.72552829493836,-88.36060563386599],[75.50151204199321,159.7216615983554,-83.62897174358817],[72.0888764423509,152.71779490177246,-78.89733785331035],[68.67624084270854,145.7139282051896,-74.16570396303251],[65.26360524306627,138.71006150860674,-69.4340700727547],[61.850969643423944,131.70619481202382,-64.70243618247683],[58.43833404378165,124.70232811544085,-59.970802292199004],[55.02569844413931,117.69846141885797,-55.239168401921205],[51.613062844497,110.69459472227513,-50.50753451164338],[48.20042724485468,103.69072802569218,-45.775900621365544],[44.78779164521237,96.68686132910926,-41.04426673108774],[41.375156045570044,89.68299463252636,-36.3126328408099],[37.962520445927744,82.67912793594347,-31.580998950532077],[34.54988484628541,75.67526123936064,-26.84936506025426],[31.137249246643098,68.67139454277775,-22.117731169976434],[27.724613647000783,61.66752784619483,-17.386097279698607],[24.311978047358465,54.663661149611954,-12.65446338942078],[20.89934244771616,47.65979445302904,-7.92282949914296],[17.48670684807384,40.655927756446154,-3.1911956088651374],[14.07407124843152,33.652061059863264,1.540438281412685],[10.6614356487892,26.648194363280382,6.2720721716905095],[7.248800049146884,19.64432766669747,11.003706061968337],[3.8361644495045715,12.640460970114576,15.735339952246155],[0.4235288498622542,5.636594273531681,20.466973842523984]],"eps":[50.39874667058738,174.17704712357906,-147.36699673127438],"center":[0.0,0.0,0.0],"update":[10.950927960147114,35.425636414792244,-29.36933911581623]}],"notes":"PCA 在 3 张图的前向加噪轨迹上拟合；坐标为投影近似。"};
+
+/* ============================================================
+   轨迹帧图：3 组 × 25 帧，来自 assets/frames/（与 gallery.html 同源）
+   灰点 k = 0/4/8/12/16/20/24 → f01/f05/f09/f13/f17/f21/f25
+   粉点（噪声端）→ f25；蓝点（z₀）→ f01
+   ============================================================ */
+const FRAME_SETS = [
+  { key: "source",  name: "散华",   dir: "assets/frames/01_source/" },
+  { key: "chun",    name: "椿",     dir: "assets/frames/02_chun/" },
+  { key: "keleta",  name: "柯莱塔", dir: "assets/frames/03_keleta/" }
+];
+const FRAME_TS = [0, 0.17, 0.33, 0.50, 0.67, 0.83, 1.00]; // 灰点对应的 t
+function frameSrc(track, f) {
+  return FRAME_SETS[track].dir + 'f' + String(f + 1).padStart(2, '0') + '.jpg';
+}
+
+/* 六张风格生成图 vs 原图的像素级数学差异（256×338 归一化后计算） */
+const STYLE_IMAGES = [
+  { name: "赛璐璐", en: "CEL",       file: "assets/style_cel.jpg",     mse: 417.4,  psnr: 21.93, dmean: 1.2,  dstd: 0.5, note: "色阶被压平、边缘变硬，整体明暗几乎没动。" },
+  { name: "手绘",   en: "HAND",      file: "assets/style_hand.jpg",    mse: 446.0,  psnr: 21.64, dmean: 2.3,  dstd: 0.8, note: "加了可见笔触，平均亮度小幅上移。" },
+  { name: "印象派", en: "IMPRESSION",file: "assets/style_impress.jpg", mse: 545.7,  psnr: 20.76, dmean: 3.8,  dstd: 0.8, note: "色块被打碎重排，像素位移最大。" },
+  { name: "速写",   en: "SKETCH",    file: "assets/style_pencil.jpg",  mse: 1423.3, psnr: 16.60, dmean: 12.6, dstd: 3.4, note: "明暗被抽掉大半，最像“丢了内容”。" },
+  { name: "像素",   en: "PIXEL",     file: "assets/style_pixel.png",   mse: 140.8,  psnr: 26.64, dmean: 0.5,  dstd: 1.8, note: "PSNR 最高但纹理最粗：像素指标不等于像不像。" },
+  { name: "抽象",   en: "ABSTRACT",  file: "assets/style_abstract.jpg",mse: 347.3,  psnr: 22.72, dmean: 5.6,  dstd: 6.3, note: "颜色数最少，对比度变化最大。" }
+];
+
+/* 五个噪声阶段的文字说明（当前帧卡片用） */
+const FRAME_TEXT = [
+  "起点：<b>原图</b>，结构完整，还没加噪声。",
+  "噪声开始渗进来，但<b>轮廓和明暗</b>还认得出来。",
+  "信号与噪声各占一半，<b>细节基本被吃掉</b>。",
+  "图像结构快没了，只剩<b>模糊的明暗块</b>。",
+  "终点：<b>纯噪声</b>，原图信息几乎不可辨。"
+];
+
+/* ---------- 读图手册 ---------- */
+(function () {
+  const guide = document.getElementById('guide');
+  const open = document.getElementById('guideOpen');
+  function fold(on) {
+    guide.classList.toggle('is-folded', on);
+    open.classList.toggle('show', on);
+  }
+  document.getElementById('guideFold').addEventListener('click', () => fold(true));
+  open.addEventListener('click', () => fold(false));
+
+  document.getElementById('guideTabs').addEventListener('click', e => {
+    const b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    document.querySelectorAll('#guideTabs button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('#guideBd section').forEach(s => s.classList.toggle('on', s.dataset.panel === b.dataset.tab));
+  });
+
+  /* 用真实数据填几个数字（DATA 可能被用户在文件里替换成 256×256 版本） */
+  document.getElementById('stDim').textContent = DATA.dims.toLocaleString();
+  document.getElementById('stStep').textContent = DATA.steps;
+  document.getElementById('stImg').textContent = DATA.anchors.length;
+  const ex = DATA.explained || [];
+  document.getElementById('stPc').textContent = ex.length ? (ex.reduce((a, b) => a + b, 0) * 100).toFixed(1) + '%' : '—';
+})();
+
+/* ---------- 六张生成图对照面板 ---------- */
+(function () {
+  const panel = document.getElementById('stylesPanel');
+  const light = document.getElementById('stylight');
+  const grid = document.getElementById('stylesGrid');
+
+  /* 渲染卡片，数值直接来自 STYLE_IMAGES */
+  grid.innerHTML = STYLE_IMAGES.map((s, i) =>
+    '<article class="stcard" data-i="' + i + '">' +
+      '<img src="' + s.file + '" alt="' + s.name + '" loading="lazy">' +
+      '<div class="stcard__bd">' +
+        '<div class="stcard__t"><b>' + s.name + '</b><span>' + s.en + '</span></div>' +
+        '<div class="stcard__m">' +
+          '<span><i>MSE</i> ' + s.mse.toFixed(1) + '</span>' +
+          '<span><i>PSNR</i> ' + s.psnr.toFixed(2) + ' dB</span>' +
+          '<span><i>Δ均值</i> ' + s.dmean.toFixed(1) + '</span>' +
+          '<span><i>Δstd</i> ' + s.dstd.toFixed(1) + '</span>' +
+        '</div>' +
+        '<p class="stcard__note">' + s.note + '</p>' +
+      '</div>' +
+    '</article>'
+  ).join('');
+
+  function openLight(i) {
+    const s = STYLE_IMAGES[i];
+    document.getElementById('stylightGen').src = s.file;
+    document.getElementById('stylightOrig').src = 'assets/source.jpg';
+    document.getElementById('stylightName').textContent = s.name + ' / ' + s.en;
+    document.getElementById('stylightMeta').innerHTML =
+      '<span>MSE <b>' + s.mse.toFixed(1) + '</b></span>' +
+      '<span>PSNR <b>' + s.psnr.toFixed(2) + ' dB</b></span>' +
+      '<span>Δ均值 <b>' + s.dmean.toFixed(1) + '</b></span>' +
+      '<span>Δstd <b>' + s.dstd.toFixed(1) + '</b></span>' +
+      '<span>' + s.note + '</span>';
+    light.hidden = false;
+  }
+
+  document.getElementById('stylesOpen').addEventListener('click', () => { panel.hidden = false; });
+  document.getElementById('stylesClose').addEventListener('click', () => { panel.hidden = true; });
+  panel.addEventListener('click', e => { if (e.target === panel) panel.hidden = true; });
+  grid.addEventListener('click', e => {
+    const card = e.target.closest('.stcard');
+    if (card) openLight(+card.dataset.i);
+  });
+  document.getElementById('stylightClose').addEventListener('click', () => { light.hidden = true; });
+  light.addEventListener('click', e => { if (e.target === light) light.hidden = true; });
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape') { light.hidden = true; panel.hidden = true; }
+  });
+})();
+
+(function () {
+  const app = document.getElementById('app');
+  if (typeof THREE === 'undefined') {
+    app.innerHTML = '<p style="padding:120px 24px;font-family:monospace">3D 库加载失败：需要联网加载 three.js。请检查网络后刷新。</p>';
+    return;
+  }
+
+  /* ---------- 归一化 ---------- */
+  const all = [];
+  DATA.anchors.forEach(a => all.push(a.p));
+  DATA.tracks.forEach(t => t.forward.forEach(p => all.push(p)));
+  let cx = 0, cy = 0, cz = 0;
+  all.forEach(p => { cx += p[0]; cy += p[1]; cz += p[2]; });
+  cx /= all.length; cy /= all.length; cz /= all.length;
+  let rad = 0;
+  all.forEach(p => { rad = Math.max(rad, Math.hypot(p[0] - cx, p[1] - cy, p[2] - cz)); });
+  const K = 8 / (rad || 1);
+  const V = p => new THREE.Vector3((p[0] - cx) * K, (p[1] - cy) * K, (p[2] - cz) * K);
+  const dim = DATA.steps - 1;
+
+  /* ---------- 场景 ---------- */
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x07070e);
+  scene.fog = new THREE.FogExp2(0x07070e, 0.018);
+  const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 500);
+  camera.position.set(13, 10, 15);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  app.appendChild(renderer.domElement);
+
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 6;
+  controls.maxDistance = 60;
+  controls.autoRotateSpeed = 0.8;
+  scene.add(new THREE.AmbientLight(0x88aaff, 0.7));
+  const neonCyan = new THREE.PointLight(0x00e5ff, 1.2, 60); neonCyan.position.set(10, 12, 8); scene.add(neonCyan);
+  const neonPink = new THREE.PointLight(0xff2d78, 1.0, 60); neonPink.position.set(-10, -4, -8); scene.add(neonPink);
+
+  // 赛博霓虹网格：青色主网格 + 粉色副网格
+  const grid = new THREE.GridHelper(24, 24, 0x00e5ff, 0x12334a);
+  grid.material.opacity = 0.45;
+  grid.material.transparent = true;
+  grid.position.y = -4.2;
+  scene.add(grid);
+  const grid2 = new THREE.GridHelper(24, 12, 0xff2d78, 0x3a0f24);
+  grid2.material.opacity = 0.25;
+  grid2.material.transparent = true;
+  grid2.position.y = -4.18;
+  scene.add(grid2);
+
+  // 地平线霓虹环
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(8.6, 8.75, 96),
+    new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2; ring.position.y = -4.15; scene.add(ring);
+
+  const axMat = new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.55 });
+  [[[0,0,0],[9,0,0]],[[0,0,0],[0,9,0]],[[0,0,0],[0,0,9]]].forEach(seg => {
+    const g = new THREE.BufferGeometry().setFromPoints(seg.map(v => new THREE.Vector3(...v)));
+    scene.add(new THREE.Line(g, axMat));
+  });
+
+  /* ---------- 三个基准点（蓝色球 + 光晕） ---------- */
+  const anchors = DATA.anchors.map((a, i) => {
+    const p = V(a.p);
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(0.19, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+    );
+    m.position.copy(p);
+    m.userData = { i: i, name: a.name, img: a.img };
+    scene.add(m);
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.34, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.22 })
+    );
+    halo.position.copy(p);
+    scene.add(halo);
+    return m;
+  });
+
+  /* ---------- 点处贴图片（Sprite 永远正对镜头 / billboard） ---------- */
+  const texLoader = new THREE.TextureLoader();
+  const texCache = {};
+  function getTex(src) {
+    if (!texCache[src]) texCache[src] = texLoader.load(src);
+    return texCache[src];
+  }
+  const allSprites = [];    // 所有点上的图片精灵，加入 hover 检测
+  const trackSprites = [];  // 随轨迹切换而重建的贴图（锚点贴图不受影响）
+  function makeSprite(src, pos, scale, data, opacity, isTrack) {
+    const op = opacity === undefined ? 0.92 : opacity;
+    const mat = new THREE.SpriteMaterial({ map: getTex(src), transparent: true,
+      depthTest: false, depthWrite: false, opacity: op, side: THREE.DoubleSide });
+    const sp = new THREE.Sprite(mat);
+    sp.position.copy(pos);
+    sp.scale.set(scale, scale, 1);
+    sp.renderOrder = 10;
+    sp.userData = Object.assign({}, data, { baseOpacity: op });
+    scene.add(sp);
+    allSprites.push(sp);
+    if (isTrack) trackSprites.push(sp);
+    return sp;
+  }
+
+  /* ---------- 轨迹 ---------- */
+  let trackLine = null, revLine = null, marker = null, arrowEps = null, arrowUpd = null;
+  const trailLines = [];   // 三条 forward 线（焦点轨迹为深色）
+  const allDots = [];      // 三条轨迹的灰点 + 粉点（可 hover 看帧图）
+  const tracks = DATA.tracks;
+
+  /* 场景跨度 → 贴图的基准尺寸。
+     DATA 有 12288 / 196608 两种量级，坐标跨度能差 4 倍；
+     若把 sprite 写死成 1.0，在 196608 版本里只占屏幕 0.4%，肉眼几乎看不见。
+     这里按包围盒对角线动态算，保证两种数据下贴图都清晰可见。 */
+  const _spanBox = new THREE.Box3();
+  anchors.forEach(a => _spanBox.expandByPoint(a.position));
+  tracks.forEach(t => t.forward.forEach(p => _spanBox.expandByPoint(V(p))));
+  const SPR = Math.max(_spanBox.getSize(new THREE.Vector3()).length(), 1) * 0.045;
+
+  function clearTrack() {
+    [trackLine, revLine, arrowEps, arrowUpd].forEach(o => { if (o) scene.remove(o); });
+    trailLines.splice(0).forEach(o => scene.remove(o));
+    allDots.splice(0).forEach(o => scene.remove(o));
+    // 只清轨迹贴图，保留三个蓝点（锚点）的贴图
+    trackSprites.splice(0).forEach(o => {
+      scene.remove(o);
+      const i = allSprites.indexOf(o);
+      if (i >= 0) allSprites.splice(i, 1);
+    });
+    trackLine = revLine = arrowEps = arrowUpd = null;
+  }
+
+  function buildTrack(focus) {
+    clearTrack();
+
+    /* 三条轨迹全部画出：焦点深色实线，其余淡影。
+       这样另外两个蓝点也各自带上灰点与粉点，不再是“单独”的。 */
+    tracks.forEach((t, k) => {
+      const isFocus = k === focus;
+      const fwd = t.forward.map(V);
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(fwd),
+        new THREE.LineBasicMaterial({ color: isFocus ? 0x00e5ff : 0x5a2a44,
+          transparent: true, opacity: isFocus ? 1 : 0.4 })
+      );
+      scene.add(line);
+      trailLines.push(line);
+      if (isFocus) {
+        trackLine = line;
+        // 辉光层：更粗更淡的同轨迹
+        const glow = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(fwd),
+          new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.18 })
+        );
+        scene.add(glow); trailLines.push(glow);
+      }
+    });
+
+    /* 焦点轨迹的反向虚线 */
+    const rev = tracks[focus].reverse.map(V);
+    revLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(rev),
+      new THREE.LineDashedMaterial({ color: 0xff2d78, dashSize: 0.3, gapSize: 0.24,
+        transparent: true, opacity: 0.95 })
+    );
+    revLine.computeLineDistances();
+    scene.add(revLine);
+
+    /* 三条轨迹的灰点（f01/f05/…/f25）与粉点（f25），绑定帧图 */
+    tracks.forEach((t, k) => {
+      const isFocus = k === focus;
+      const fwd = t.forward.map(V);
+      const setName = FRAME_SETS[k] ? FRAME_SETS[k].name : t.name;
+      fwd.forEach((p, f) => {
+        if (f % 4 !== 0) return;
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry((0.05 + 0.0016 * f) * (isFocus ? 1 : 0.8), 8, 8),
+          new THREE.MeshBasicMaterial({ color: f === 0 ? 0x00e5ff : 0xffe600,
+            transparent: true, opacity: isFocus ? 1 : 0.5 })
+        );
+        dot.position.copy(p);
+        dot.userData = { kind: 'gray', track: k, frame: f, img: frameSrc(k, f),
+          label: setName + ' · f' + (f + 1) + ' · t=' + FRAME_TS[f / 4].toFixed(2) };
+        scene.add(dot); allDots.push(dot);
+        // 点处贴图：灰点显示对应帧（f01/f05/.../f25）
+        const sp = makeSprite(frameSrc(k, f), p, isFocus ? SPR : SPR * 0.62,
+          dot.userData, isFocus ? 0.9 : 0.42, true);
+        sp.userData.sprite = sp;
+      });
+      const end = new THREE.Mesh(
+        new THREE.SphereGeometry(isFocus ? 0.26 : 0.17, 18, 18),
+        new THREE.MeshBasicMaterial({ color: 0xff2d78, transparent: true, opacity: isFocus ? 0.85 : 0.45 })
+      );
+      end.position.copy(fwd[dim]);
+      end.userData = { kind: 'pink', track: k, frame: dim, img: frameSrc(k, dim),
+        label: setName + ' · f25 · t=1.00 · 纯噪声' };
+      scene.add(end); allDots.push(end);
+      // 粉点（噪声端）贴图
+      makeSprite(frameSrc(k, dim), fwd[dim], isFocus ? SPR * 1.35 : SPR * 0.8,
+        end.userData, isFocus ? 0.95 : 0.45, true);
+    });
+  }
+
+  function frameCamera() {
+    const box = new THREE.Box3();
+    anchors.forEach(a => box.expandByPoint(a.position));
+    if (trackLine) box.expandByObject(trackLine);
+    const c = box.getCenter(new THREE.Vector3());
+    const sz = box.getSize(new THREE.Vector3());
+    const r = Math.max(sz.length() / 2, 2);
+    const dir = new THREE.Vector3(1, 0.72, 1.1).normalize();
+    camera.position.copy(c.clone().add(dir.multiplyScalar(r * 2.35)));
+    controls.target.copy(c);
+    controls.update();
+  }
+
+  marker = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xff2d78 })
+  );
+  scene.add(marker);
+
+  /* ---------- 标签 ---------- */
+  const labels = {};
+  function mkLabel(id, cls) {
+    const d = document.createElement('div');
+    d.className = 'lbl ' + (cls || '');
+    document.body.appendChild(d);
+    labels[id] = d;
+    return d;
+  }
+  for (let i = 0; i < DATA.anchors.length; i++) mkLabel('z0-' + i, 'soft');
+  mkLabel('cur', 'hot');
+  mkLabel('ax-x', 'axis'); mkLabel('ax-y', 'axis'); mkLabel('ax-z', 'axis');
+
+  /* ---------- 交互状态 ---------- */
+  let cur = 0, mode = 'fwd', idx = 0, playing = false, last = 0, speed = 1, spin = false;
+  const tRange = document.getElementById('tRange');
+  const tVal = document.getElementById('tVal');
+  const btnPlay = document.getElementById('btnPlay');
+  const btnSpeed = document.getElementById('btnSpeed');
+  const btnSpin = document.getElementById('btnSpin');
+  const liveImg = document.getElementById('liveImg');
+  const liveT = document.getElementById('liveT');
+  const liveD = document.getElementById('liveD');
+
+  function setIdx(v) {
+    idx = Math.max(0, Math.min(dim, v));
+    tRange.value = idx;
+    const t = idx / dim;
+    tVal.textContent = 't = ' + t.toFixed(2);
+    liveT.textContent = 't = ' + t.toFixed(2);
+    // 当前帧用当前轨迹的真实加噪帧（f01…f25），与灰点/粉点同一套图
+    const realFrame = Math.round(t * dim);
+    const fi = Math.min(4, Math.round(t * 4));
+    liveImg.src = frameSrc(cur, realFrame);
+    const setName = FRAME_SETS[cur] ? FRAME_SETS[cur].name : tracks[cur].name;
+    liveD.innerHTML = setName + ' · f' + String(realFrame + 1).padStart(2, '0') + '<br>' + FRAME_TEXT[fi];
+
+    const pts = mode === 'fwd' ? tracks[cur].forward : tracks[cur].reverse;
+    marker.position.copy(V(pts[idx]));
+
+    if (arrowEps) scene.remove(arrowEps);
+    if (arrowUpd) scene.remove(arrowUpd);
+
+    if (mode === 'fwd') {
+      const p = V(pts[idx]);
+      const e = V(tracks[cur].eps).sub(V(tracks[cur].center));
+      arrowEps = new THREE.ArrowHelper(e.clone().normalize(), p, Math.min(2.4, e.length() * 0.6), 0xff2d78, 0.4, 0.22);
+      scene.add(arrowEps);
+    } else {
+      const a = V(pts[Math.min(dim, idx + 1)]);
+      const b = V(pts[idx]);
+      const d = b.clone().sub(a);
+      arrowUpd = new THREE.ArrowHelper(d.clone().normalize(), a, Math.min(2.4, d.length() * 2.4), 0x12a05c, 0.4, 0.22);
+      scene.add(arrowUpd);
+    }
+  }
+
+  document.querySelectorAll('#imgSeg button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#imgSeg button').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      cur = +b.dataset.i;
+      buildTrack(cur);
+      setIdx(0);
+      frameCamera();
+    });
+  });
+
+  document.querySelectorAll('#modeSeg button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#modeSeg button').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      mode = b.dataset.m;
+      setIdx(mode === 'fwd' ? 0 : dim);
+    });
+  });
+
+  tRange.addEventListener('input', () => setIdx(+tRange.value));
+  btnPlay.addEventListener('click', () => {
+    playing = !playing;
+    btnPlay.textContent = playing ? '❚❚ 暂停' : '▶ 播放';
+    last = 0;
+  });
+  btnSpeed.addEventListener('click', () => {
+    speed = speed === 1 ? 0.5 : speed === 0.5 ? 2 : 1;
+    btnSpeed.textContent = speed + '×';
+  });
+  btnSpin.addEventListener('click', () => {
+    spin = !spin;
+    controls.autoRotate = spin;
+    btnSpin.textContent = spin ? '↻ 旋转中' : '↻ 旋转';
+    btnSpin.classList.toggle('on', spin);
+  });
+  document.getElementById('btnReset').addEventListener('click', frameCamera);
+
+  /* 键盘：← → 走步，空格播放 */
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); setIdx(idx - 1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); setIdx(idx + 1); }
+    else if (e.code === 'Space') { e.preventDefault(); btnPlay.click(); }
+  });
+
+  /* ---------- hover 基准点 ---------- */
+  const ray = new THREE.Raycaster();
+  const mouse = new THREE.Vector2(-10, -10);
+  const tip = document.getElementById('tip');
+  const tipImg = document.getElementById('tipImg');
+  const tipTxt = document.getElementById('tipTxt');
+  renderer.domElement.addEventListener('pointermove', e => {
+    mouse.x = (e.clientX / innerWidth) * 2 - 1;
+    mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+    tip.style.left = (e.clientX + 16) + 'px';
+    tip.style.top = (e.clientY + 14) + 'px';
+  });
+
+  /* ---------- 循环 ---------- */
+  const clock = new THREE.Clock();
+  function project(v) {
+    const p = v.clone().project(camera);
+    return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, z: p.z };
+  }
+  const ex = DATA.explained || [];
+  const AX = [
+    { id: 'ax-x', p: new THREE.Vector3(9, 0, 0), t: 'PC1 ' + ((ex[0] || 0) * 100).toFixed(1) + '%' },
+    { id: 'ax-y', p: new THREE.Vector3(0, 9, 0), t: 'PC2 ' + ((ex[1] || 0) * 100).toFixed(1) + '%' },
+    { id: 'ax-z', p: new THREE.Vector3(0, 0, 9), t: 'PC3 ' + ((ex[2] || 0) * 100).toFixed(1) + '%' }
+  ];
+
+  function tick() {
+    requestAnimationFrame(tick);
+    const dt = clock.getDelta();
+    if (playing) {
+      last += dt * speed;
+      if (last > 0.14) { last = 0; setIdx(idx >= dim ? 0 : idx + 1); }
+    }
+    controls.update();
+    renderer.render(scene, camera);
+
+    anchors.forEach((a, i) => {
+      const p = project(a.position);
+      const el = labels['z0-' + i];
+      el.style.left = p.x + 'px';
+      el.style.top = p.y + 'px';
+      el.textContent = 'z₀ ' + (i + 1) + ' · ' + a.userData.name;
+    });
+    AX.forEach(a => {
+      const p = project(a.p);
+      const el = labels[a.id];
+      el.style.left = p.x + 'px';
+      el.style.top = p.y + 'px';
+      el.textContent = a.t;
+    });
+    const cp = project(marker.position);
+    const lb = labels['cur'];
+    lb.style.left = cp.x + 'px';
+    lb.style.top = cp.y + 'px';
+    lb.textContent = (mode === 'fwd' ? 'z_t ' : 'z′_t ') + (idx / dim).toFixed(2);
+
+    ray.setFromCamera(mouse, camera);
+    // 蓝点 + 灰点/粉点 + 点上的图片精灵都可悬停
+    const hits = ray.intersectObjects(anchors.concat(allDots).concat(allSprites));
+    if (hits.length) {
+      const obj = hits[0].object;
+      const u = obj.userData;
+      tip.style.display = 'block';
+      if (u.kind === 'gray' || u.kind === 'pink') {
+        tipImg.src = u.img;
+        tipTxt.innerHTML = '<b>' + (u.kind === 'pink' ? '噪声端 z_T' : '加噪帧 z_t') + '</b>' +
+          u.label + '<br><em>逐像素加噪 · 悬停查看该时刻画面</em>';
+      } else if (u.name && u.i !== undefined) {
+        tipImg.src = 'assets/' + u.img;
+        tipTxt.innerHTML = '<b>原图 z₀ · ' + u.name + '</b>' +
+          '第 1 帧 f01 · t=0.00<br><em>加噪轨迹的起点</em>';
+      } else {
+        tipImg.src = u.img;
+        tipTxt.innerHTML = '<b>' + (u.label || '点') + '</b><em>悬停查看</em>';
+      }
+      // 悬停的图片精灵高亮（其余恢复各自基准透明度，焦点/非焦点不同）
+      allSprites.forEach(sp => { sp.material.opacity = sp.userData.baseOpacity; });
+      if (obj.isSprite) obj.material.opacity = 1;
+    } else {
+      tip.style.display = 'none';
+      allSprites.forEach(sp => { sp.material.opacity = sp.userData.baseOpacity; });
+    }
+  }
+
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  // 蓝点（z₀ 原图）处也贴图——用各组的第 1 帧（原图）。
+  // 注意：必须在 buildTrack 之前建好，且标记为非轨迹贴图（isTrack=false），
+  // 这样切换轨迹时 clearTrack() 不会把它们清掉。
+  anchors.forEach((a, i) => {
+    const sp = makeSprite('assets/' + a.userData.img, a.position, SPR * 1.15,
+      a.userData, 0.88, false);
+    sp.userData.anchorSprite = true;
+  });
+
+  buildTrack(0);
+  setIdx(0);
+  frameCamera();
+  tick();
+
+  /* 若本地服务器打开，尝试用 json 覆盖（file:// 下会自动失败，用内联数据） */
+  if (location.protocol !== 'file:') {
+    fetch('assets/latent.json').then(r => r.ok ? r.json() : null).then(j => {
+      if (j && j.tracks && j.tracks.length === tracks.length) {
+        /* 数据一致时无需重建；若日后数据变化可在此处重建场景 */
+      }
+    }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
