@@ -1,29 +1,36 @@
-/* 学习区块的固定项目卡片：和 MLP 训练实验室一样，不依赖文章数据。 */
+/* 固定学习项目卡片依次为 MLP、Agent 展示和 AI 生图评估；它们独立于文章数据。 */
 (function () {
   "use strict";
-
   var box = document.querySelector('[data-list="study"]');
   if (!box) return;
 
-  function ensureAgentLabCard() {
-    if (box.querySelector("[data-agent-lab-card]")) return;
-
+  function makeCard(marker, href, title, meta, excerpt, tags) {
     var card = document.createElement("a");
     card.className = "post post--mlp";
-    card.href = "agent-lab.html";
-    card.setAttribute("data-agent-lab-card", "");
-    card.innerHTML =
-      '<h2 class="post__title">Agent 使用展示</h2>' +
-      '<div class="post__meta"><span class="meta">项目展示 · JavaScript</span></div>' +
-      '<p class="post__excerpt">从建站、功能开发到测试与部署，看看 Agent 如何参与一个个人网站的完整制作过程。</p>' +
-      '<div class="post__tags"><span class="tag">#Agent</span><span class="tag">#项目复盘</span></div>' +
+    card.href = href;
+    card.setAttribute(marker, "");
+    card.innerHTML = '<h2 class="post__title">' + title + '</h2>' +
+      '<div class="post__meta"><span class="meta">' + meta + '</span></div>' +
+      '<p class="post__excerpt">' + excerpt + '</p>' +
+      '<div class="post__tags">' + tags + '</div>' +
       '<span class="post__arrow post__arrow--big" aria-hidden="true">›</span>';
-
-    var mlpCard = box.querySelector(".post--mlp");
-    if (mlpCard) mlpCard.insertAdjacentElement("afterend", card);
-    else box.insertBefore(card, box.firstChild);
+    return card;
   }
 
-  ensureAgentLabCard();
-  new MutationObserver(ensureAgentLabCard).observe(box, { childList: true });
+  function ensureStudyCards() {
+    var mlp = box.querySelector('a[href="mlp/index.html"]');
+    var agent = box.querySelector("[data-agent-lab-card]");
+    var imageEval = box.querySelector("[data-ai-image-card]");
+    if (!agent) agent = makeCard("data-agent-lab-card", "agent-lab.html", "Agent 使用展示", "项目展示 · JavaScript", "从建站、功能开发到测试与部署，看看 Agent 如何参与一个个人网站的完整制作过程。", '<span class="tag">#Agent</span><span class="tag">#项目复盘</span>');
+    if (!imageEval) imageEval = makeCard("data-ai-image-card", "ai-evaluation.html", "AI 生图能力评估", "项目展示 · AI 绘图", "一张画、六种画法、三个指标：用压缩、编码、加噪去噪和风格迁移，观察 AI 记住了什么、丢掉了什么。", '<span class="tag">#生成式AI</span><span class="tag">#图像评估</span>');
+    if (mlp) {
+      if (mlp.nextElementSibling !== agent) mlp.insertAdjacentElement("afterend", agent);
+      if (agent.nextElementSibling !== imageEval) agent.insertAdjacentElement("afterend", imageEval);
+    } else {
+      if (box.firstElementChild !== agent) box.insertBefore(agent, box.firstChild);
+      if (agent.nextElementSibling !== imageEval) agent.insertAdjacentElement("afterend", imageEval);
+    }
+  }
+  ensureStudyCards();
+  new MutationObserver(ensureStudyCards).observe(box, { childList: true });
 })();
