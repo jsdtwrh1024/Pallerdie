@@ -1,1097 +1,221 @@
-﻿<!DOCTYPE html>
-<html lang="zh-CN">
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-font="xingkai" data-texture="feather">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI 生图能力评估</title>
-<meta name="description" content="一张画，六种画法，三个指标。用压缩、编码、加噪去噪和风格迁移，看 AI 到底保住了什么。">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%230b0b0b'/%3E%3Crect x='14' y='14' width='34' height='34' fill='%23ff2d78'/%3E%3Crect x='52' y='52' width='34' height='34' fill='%2300c8e0'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>我的小站</title>
+  <meta name="description" content="记录、收藏，和一些喜欢的东西。">
+  <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="has-hero" data-view="home">
 
-<div class="topbar">
-  <div class="marquee">
-    <span>DIFFUSION</span><i>//</i><span>STYLE TRANSFER</span><i>//</i><span>LATENT SPACE</span><i>//</i>
-    <span>NOISE → IMAGE</span><i>//</i><span>LPIPS / FID / ARTFID</span><i>//</i><span>6 STYLES</span><i>//</i>
-    <span>DIFFUSION</span><i>//</i><span>STYLE TRANSFER</span><i>//</i><span>LATENT SPACE</span><i>//</i>
-    <span>NOISE → IMAGE</span><i>//</i><span>LPIPS / FID / ARTFID</span><i>//</i><span>6 STYLES</span><i>//</i>
-  </div>
-</div>
-<div class="progress" id="progress"></div>
-
-<header class="hero">
-  <div class="wrap hero-grid">
-    <div>
-      <p class="kicker">AI IMAGE · EVALUATION</p>
-      <h1>AI 生图<br>能力评估</h1>
-      <p class="lede">一张画，六种画法，三个指标，还有一次失败的生成。不看它画得漂不漂亮，只看它<strong>记住了什么、丢掉了什么</strong>。</p>
-      <p class="hero-note">同一张插画当内容图：先压到几乎没有细节，再让模型还原；然后换六种画风重画，比较内容和风格的得失。</p>
+  <header class="topbar" id="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="#home">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__name" id="brandName">我的小站</span>
+      </a>
+      <nav class="nav" aria-label="站内导航">
+        <a href="#home" data-view="home">主页</a>
+        <a href="#moments" data-view="moments">动态</a>
+        <a href="#study" data-view="study">学习</a>
+        <a href="#life" data-view="life">生活</a>
+        <a href="#anime" data-view="anime">番剧</a>
+        <a href="#game" data-view="game">游戏</a>
+        <a href="#board" data-view="board">留言板</a>
+        <a href="#" id="navArchive">归档</a>
+      </nav>
+      <div class="topbar__actions">
+        <button class="iconbtn" id="themeBtn" type="button" aria-label="切换深浅色"></button>
+        <button class="iconbtn" id="panelBtn" type="button" aria-label="主页主题设置" aria-expanded="false"></button>
+      </div>
     </div>
-    <figure class="hero-fig">
-      <span class="stamp">SOURCE 01</span>
-      <img src="assets/source.jpg" alt="测试用图，画师 DINO" width="1280" height="1687">
-      <figcaption>画师 DINO · 1280 × 1687</figcaption>
-    </figure>
-  </div>
-</header>
-
-<main>
-
-<!-- 01 -->
-<section class="wrap section reveal" id="split">
-  <header class="sec-head">
-    <span class="idx">01</span>
-    <h2>内容与风格，先拆开</h2>
   </header>
-  <p class="sec-lede">风格迁移的前提是把一张画分成两件事：<em>画了什么</em>，和<em>用什么颜色、纹理、笔触画的</em>。</p>
 
-  <div class="two-col">
-    <div class="col-card">
-      <h3>CONTENT</h3>
-      <p>人、屋顶、鸽子、天空。可数、可指认的东西。评价它靠的是“还在不在”：轮廓有没有歪，姿势有没有变。</p>
+  <section class="hero">
+    <!-- 首屏背景轮播：内容由 js/home.js 根据 posts.js 里的 SCENES 自动生成。
+         要换图 = 改 posts.js 的 SCENES（可以放任意多张），不用动这里。 -->
+    <div class="hero__slides" id="heroSlides" aria-hidden="true"></div>
+    <div class="hero__veil" aria-hidden="true"></div>
+    <div class="hero__inner">
+      <p class="hero__eyebrow" id="heroEyebrow">WELCOME</p>
+      <h1 class="hero__title" id="heroTitle">欢迎来到我的小站</h1>
+      <p class="hero__sub"><span id="typed"></span><i class="caret" aria-hidden="true"></i></p>
     </div>
-    <div class="col-card" style="box-shadow:6px 6px 0 var(--pink)">
-      <h3>STYLE</h3>
-      <p>色温、笔触的粗细、边缘的软硬、颜料的厚薄。它没有对错，只有像不像某种画法。</p>
+    <!-- 深色首屏与白色内容区的交界：三层同形波浪，横向无缝循环流动。
+         关键：viewBox 宽 2400（= 视口宽的 2 倍），图形在 0~1200 内画完整一段，
+             再把这一段复制平移到 1200~2400，于是首尾天然吻合；
+             SVG 元素本身宽度只有 100%，靠 translate3d 走 -50%（正好一个周期）
+             回到起点，因此永远看不到"闪现"。 -->
+    <div class="hero__wave" aria-hidden="true">
+      <!-- 每条 path：0~1200 画一段完整波形，然后把每个坐标 +1200 原样复制一遍，
+           于是 0 和 2400 处的高度相同、形状连续，动画走 -50% 时首尾完美衔接 -->
+      <svg class="wave wave--far" viewBox="0 0 2400 120" preserveAspectRatio="none">
+        <path d="M0,44 C120,20 240,68 360,54 C480,40 600,86 720,66 C840,46 960,22 1080,52 C1140,66 1170,52 1200,44
+                 C1320,20 1440,68 1560,54 C1680,40 1800,86 1920,66 C2040,46 2160,22 2280,52 C2340,66 2370,52 2400,44 L2400,120 L0,120 Z"/>
+      </svg>
+      <svg class="wave wave--mid" viewBox="0 0 2400 120" preserveAspectRatio="none">
+        <path d="M0,62 C140,88 280,36 420,58 C560,80 700,40 840,64 C980,88 1120,44 1200,62
+                 C1340,88 1480,36 1620,58 C1760,80 1900,40 2040,64 C2180,88 2320,44 2400,62 L2400,120 L0,120 Z"/>
+      </svg>
+      <svg class="wave wave--front" viewBox="0 0 2400 120" preserveAspectRatio="none">
+        <path d="M0,80 C160,58 320,104 480,84 C640,64 800,100 960,78 C1080,64 1140,80 1200,80
+                 C1360,58 1520,104 1680,84 C1840,64 2000,100 2160,78 C2280,64 2340,80 2400,80 L2400,120 L0,120 Z"/>
+      </svg>
     </div>
-  </div>
+  </section>
 
-  <p class="body">2015 年 Gatys 那篇论文给出的做法：预训练卷积网络里，深层特征管结构，浅层特征的统计量管纹理和颜色，两边损失各自对齐，就能把 A 的内容和 B 的画法拼起来。</p>
+  <main class="wrap">
+    <div class="layout">
 
-  <div class="feat-strip">
-    <figure><img src="assets/feat_1.jpg" alt="边缘特征" width="300" height="392" loading="lazy"><figcaption>LAYER 01 · 边缘</figcaption></figure>
-    <figure><img src="assets/feat_2.jpg" alt="纹理特征" width="300" height="392" loading="lazy"><figcaption>LAYER 02 · 纹理</figcaption></figure>
-    <figure><img src="assets/feat_3.jpg" alt="色块特征" width="300" height="392" loading="lazy"><figcaption>LAYER 03 · 色块</figcaption></figure>
-    <figure><img src="assets/feat_4.jpg" alt="轮廓特征" width="300" height="392" loading="lazy"><figcaption>LAYER 04 · 轮廓</figcaption></figure>
-  </div>
-  <p class="caption-line">网络不是一次看完整张画的。越往下走，细节掉得越快，剩下的越是“结构”。风格迁移要的，就是这几层之间的统计差。</p>
-</section>
-
-<!-- 02 -->
-<section class="wrap section reveal" id="works">
-  <header class="sec-head">
-    <span class="idx">02</span>
-    <h2>三张图，同一套画法</h2>
-  </header>
-  <p class="sec-lede">后面的实验都围绕这三张画展开。同一套色调、笔触和光影习惯，正好用来观察“换个画风，内容能保住多少”。</p>
-
-  <div class="works">
-    <figure class="work"><span class="tag-i">01</span><img src="assets/source.jpg" alt="画师 DINO 作品一" width="1280" height="1687" loading="lazy"></figure>
-    <figure class="work"><span class="tag-i">02</span><img src="assets/chun.jpg" alt="画师 DINO 作品二" width="1000" height="1317" loading="lazy"></figure>
-    <figure class="work"><span class="tag-i">03</span><img src="assets/keleta.jpg" alt="画师 DINO 作品三" width="1000" height="1309" loading="lazy"></figure>
-  </div>
-  <p class="credit">ARTIST / DINO — 仅作演示使用</p>
-</section>
-
-<!-- 03 -->
-<section class="wrap section reveal" id="compress">
-  <header class="sec-head">
-    <span class="idx">03</span>
-    <h2>先压缩，再还原</h2>
-  </header>
-  <p class="sec-lede">把原图缩到 16 到 256 像素，再放大回去。像素越少，能带走的信息越少。这一步是为了看清楚：<em>一张图的信息到底分布在哪里</em>。</p>
-
-  <div class="ladder">
-    <figure class="ladder-fig">
-      <img id="ladderImg" src="assets/step_16.jpg" alt="压缩后的图像" width="416" height="544">
-      <figcaption><span id="ladderLabel">16 px</span> W · UPSCALED</figcaption>
-    </figure>
-    <div class="ladder-ctrl">
-      <label for="ladder">压缩程度 / COMPRESSION</label>
-      <input type="range" id="ladder" min="0" max="4" step="1" value="0" aria-label="选择压缩尺寸">
-      <div class="ticks"><span>16</span><span>32</span><span>64</span><span>128</span><span>256</span></div>
-      <p id="ladderNote" class="note">只剩一块配色。人形、屋顶、鸽子都糊在一起了。</p>
-    </div>
-  </div>
-
-  <p class="body">压缩相当于把图变成模型内部的表示；还原就是从这个表示里把图“解”回来。丢掉的信息补不回来，只能靠模型学过的规律去填。</p>
-
-  <div class="recon">
-    <div>
-      <h3>让模型去猜</h3>
-      <p>取 64 像素那一版交给扩散模型重画。它保住了构图，然后把色块补成完整的屋顶、瓦片、砖墙，还有一群鸽子。</p>
-      <p class="warn">这些细节不在输入里，是模型从训练数据里带进来的“常识”。看起来很像是还原，其实是<strong>补全</strong>。</p>
-    </div>
-    <figure class="compare" tabindex="0">
-      <img class="cmp-a" src="assets/step_64.jpg" alt="64 像素输入" width="416" height="544">
-      <img class="cmp-b" src="assets/step_recon.jpg" alt="模型还原结果" width="832" height="1088">
-      <figcaption>HOVER · 64PX → RECONSTRUCTED</figcaption>
-    </figure>
-  </div>
-</section>
-
-<!-- 04 -->
-<section class="wrap section reveal" id="codec">
-  <header class="sec-head">
-    <span class="idx">04</span>
-    <h2>一张画，最后是 0 和 1</h2>
-  </header>
-  <p class="sec-lede">计算机不认识“少女”，它认识的是网格上的数字。把画面切成块，每块取平均色，写成 <code>#RRGGBB</code>，再拆成 24 个 0 与 1。<em>拖滑块改粗细、点色块拆编码、按解码看还原</em>，自己走一遍。</p>
-
-  <!-- 编码流水线：当前步骤高亮 -->
-  <div class="flow" id="codecFlow" aria-label="编码流程">
-    <div class="flow__s" data-step="0"><b>01</b><span>原图</span><i>PIXELS</i></div>
-    <div class="flow__a">→</div>
-    <div class="flow__s" data-step="1"><b>02</b><span>切成色块</span><i>BLOCKS</i></div>
-    <div class="flow__a">→</div>
-    <div class="flow__s" data-step="2"><b>03</b><span>量化取色</span><i>QUANTIZE</i></div>
-    <div class="flow__a">→</div>
-    <div class="flow__s" data-step="3"><b>04</b><span>写成 01</span><i>ENCODE</i></div>
-    <div class="flow__a">→</div>
-    <div class="flow__s" data-step="4"><b>05</b><span>解码还原</span><i>DECODE</i></div>
-  </div>
-
-  <div class="codec">
-    <div class="codec__stage">
-      <div class="codec__canvas-wrap">
-        <canvas id="codecCanvas" width="1000" height="1317" aria-label="可交互的色块化演示"></canvas>
-        <!-- 悬停放大镜 -->
-        <div class="codec__lens" id="codecLens" aria-hidden="true">
-          <div class="codec__lens-grid" id="lensGrid"></div>
-          <span class="codec__lens-x" id="lensX">ROW — / COL —</span>
-        </div>
-        <!-- 原图对照开关时显示的原图 -->
-        <img class="codec__origin" id="codecOrigin" src="assets/chun.jpg" alt="原图对照">
-      </div>
-      <p class="codec-hint" id="codecHint">移动鼠标到任意色块上，看它的编码 · 点击色块锁定读数</p>
-      <div class="codec__legend">
-        <span><i class="sw sw-r"></i>R 红 8 bit</span>
-        <span><i class="sw sw-g"></i>G 绿 8 bit</span>
-        <span><i class="sw sw-b"></i>B 蓝 8 bit</span>
-        <span class="codec__legend-note">三个通道 → 24 bit → 1 个像素的颜色</span>
-      </div>
-    </div>
-    <aside class="codec-panel">
-      <div class="ctrl">
-        <label for="blockSize">色块 / BLOCK <span id="blockVal">14 px</span></label>
-        <input type="range" id="blockSize" min="8" max="48" step="2" value="14">
-        <p class="ctrl__hint">块越大 → 格子越少 → 越糊，但数据越少</p>
-      </div>
-      <div class="ctrl">
-        <label for="levels">色阶 / LEVELS <span id="levelVal">8 级</span></label>
-        <input type="range" id="levels" min="2" max="8" step="1" value="8">
-        <p class="ctrl__hint">每通道只用 2～8 级灰度，越少越像海报</p>
-      </div>
-
-      <div class="btn-row">
-        <button type="button" id="btnDecode" class="btn">解码动画</button>
-        <button type="button" id="btnReset" class="btn ghost">还原</button>
-      </div>
-      <div class="btn-row btn-row--tight">
-        <button type="button" id="btnOrigin" class="btn ghost">按住看原图</button>
-      </div>
-
-      <div class="readout">
-        <div class="readout__hd">当前色块 / SELECTED BLOCK</div>
-        <div><dt>POS</dt><dd id="roPos">—</dd></div>
-        <div><dt>HEX</dt><dd id="roHex">#------</dd></div>
-        <div><dt>RGB</dt><dd id="roRgb">—</dd></div>
-        <div><dt>BIN</dt><dd id="roBin" class="bin"><span class="muted">把鼠标放到色块上</span></dd></div>
-      </div>
-      <div class="readout readout--data">
-        <div class="readout__hd">整张图 / WHOLE IMAGE</div>
-        <div><dt>BLOCKS</dt><dd id="roCount">—</dd></div>
-        <div><dt>BITS</dt><dd id="roBits">—</dd></div>
-        <div><dt>CODED</dt><dd id="roSize">—</dd></div>
-        <div><dt>ORIGINAL</dt><dd id="roOrig">≈ 124 KB (JPEG)</dd></div>
-        <div><dt>RATIO</dt><dd id="roRatio">—</dd></div>
-      </div>
-      <p class="codec__tip" id="codecStat">把鼠标移到左边任意色块，拆开看它存了什么。</p>
-    </aside>
-  </div>
-  <p class="caption-line">原图约 3.9 MB；色块化后每个格子只存 24 bit，整张图几千到上万格。压缩掉的正是模型要“猜”的部分——这也是 64 像素能还原出一条街、却不是原来那条街的原因。</p>
-</section>
-
-<!-- 05 -->
-<section class="wrap section reveal" id="pipeline">
-  <header class="sec-head">
-    <span class="idx">05</span>
-    <h2>一次生成，六个节点</h2>
-  </header>
-  <p class="sec-lede">这是本机实际跑的流程：底图进 VAE 编码成潜向量，采样器按六个不同提示词各采一次，输出六张。节点照着 ComfyUI 画，参数取自真实运行记录。</p>
-
-  <!-- 三图切换 + 单提示词模式 -->
-  <div class="pl-ctrl">
-    <div class="pl-ctrl__grp">
-      <span class="pl-ctrl__lab">SOURCE / 输入</span>
-      <div class="seg" id="srcSeg">
-        <button data-s="0" class="on">Ⅰ</button>
-        <button data-s="1">Ⅱ</button>
-        <button data-s="2">Ⅲ</button>
-      </div>
-    </div>
-    <div class="pl-ctrl__grp">
-      <span class="pl-ctrl__lab">PROMPT VIEW / 提示词</span>
-      <div class="seg" id="pvSeg">
-        <button data-v="all" class="on">全部 6 条</button>
-        <button data-v="one">单条可切换</button>
-      </div>
-    </div>
-    <div class="pl-ctrl__grp" id="onePromptBox" hidden>
-      <span class="pl-ctrl__lab">SELECT / 词条</span>
-      <div class="seg" id="onePromptSeg"></div>
-    </div>
-    <span class="pl-ctrl__hint" id="plHint">点词条可切换生成图 · 三组共用同一套提示词</span>
-  </div>
-
-    <div class="graph" id="graph">
-    <div class="graph-sizer" id="graphSizer">
-      <div class="graph-world" id="graphWorld">
-        <svg class="wires" id="wires" aria-hidden="true"></svg>
-
-        <div class="node node-img" id="n-src" style="left:24px;top:420px;transform:translateY(-50%);width:300px">
-          <div class="node-hd">LOAD IMAGE<i>01</i></div>
-          <img id="srcImg" src="assets/source.jpg" alt="输入图">
-          <div class="cap"><span id="srcName">source.jpg</span><span id="srcDim">1280×1687</span></div>
-          <i class="port out bottom" id="p-src-out"></i>
+      <!-- 左侧栏 -->
+      <aside class="aside aside--left">
+        <div class="card profile">
+          <span class="profile__ava">
+            <img src="images/avatar.jpg" alt="" onerror="this.remove()">
+            <i id="avaLetter">Hi</i>
+          </span>
+          <b class="profile__name" id="sideName">我的小站</b>
+          <p class="profile__motto" id="sideMotto"></p>
         </div>
 
-        <div class="node node-mini" id="n-enc" style="left:24px;top:720px;width:300px">
-          <div class="node-hd">VAE ENCODE<i>02</i></div>
-          <div class="node-bd">
-            <div><b>latent</b><span>128×168×4</span></div>
-            <div><b>scale</b><span>0.13025</span></div>
+        <div class="card">
+          <div class="card__title">公告
+            <button type="button" class="mini-btn admin-only" id="noticeEdit">编辑</button>
           </div>
-          <i class="port in top" id="p-enc-in"></i>
-          <i class="port out" id="p-enc-out"></i>
+          <p class="notice" id="noticeText"></p>
         </div>
 
-        <div class="p-col" id="prompts" style="left:372px;top:440px">
-          <div class="node node-prompt" id="n-pr1"><div class="node-hd">PROMPT<i>A</i></div><div class="node-bd"><span class="nm">cel</span>flat cel shading, clean line art</div><i class="port out" id="p-pr1-out"></i></div>
-          <div class="node node-prompt" id="n-pr2"><div class="node-hd">PROMPT<i>B</i></div><div class="node-bd"><span class="nm">hand</span>loose gouache, visible strokes</div><i class="port out" id="p-pr2-out"></i></div>
-          <div class="node node-prompt" id="n-pr3"><div class="node-hd">PROMPT<i>C</i></div><div class="node-bd"><span class="nm">impression</span>impasto, broken colour</div><i class="port out" id="p-pr3-out"></i></div>
-          <div class="node node-prompt" id="n-pr4"><div class="node-hd">PROMPT<i>D</i></div><div class="node-bd"><span class="nm">sketch</span>graphite, cross hatching</div><i class="port out" id="p-pr4-out"></i></div>
-          <div class="node node-prompt" id="n-pr5"><div class="node-hd">PROMPT<i>E</i></div><div class="node-bd"><span class="nm">pixel</span>96 px, 20 colour levels</div><i class="port out" id="p-pr5-out"></i></div>
-          <div class="node node-prompt" id="n-pr6"><div class="node-hd">PROMPT<i>F</i></div><div class="node-bd"><span class="nm">abstract</span>6 colours, canvas grain</div><i class="port out" id="p-pr6-out"></i></div>
+        <div class="card">
+          <div class="card__title">分类</div>
+          <div class="catlist" id="catList"></div>
         </div>
+      </aside>
 
-        <div class="node node-mini ks" id="n-ks" style="left:690px;top:440px;transform:translateY(-50%);width:200px">
-          <div class="node-hd">KSAMPLER<i>×6</i></div>
-          <div class="node-bd">
-            <div><b>steps</b><span>32</span></div>
-            <div><b>cfg</b><span>6.5</span></div>
-            <div><b>seed</b><span>1234</span></div>
-            <div><b>denoise</b><span>0.45–0.68</span></div>
-            <div><b>sampler</b><span>euler</span></div>
+      <!-- 中间内容 -->
+      <div class="content">
+
+        <section class="view" data-view="home">
+          <nav class="pills" id="pills" aria-label="按分类筛选"></nav>
+          <div class="tagbar">
+            <span class="tagbar__ico" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                <path d="M2.5 6.2h9.4a2.6 2.6 0 1 0-2.6-2.6"/>
+                <path d="M2.5 10h13"/>
+                <path d="M2.5 13.8h7.6a2.6 2.6 0 1 1-2.6 2.6"/>
+              </svg>
+            </span>
+            <input id="tagSearch" list="tagList" placeholder="输入标签搜索，如：MLP、静态站点…" autocomplete="off">
+            <datalist id="tagList"></datalist>
           </div>
-          <i class="port in top" id="p-ks-latent"></i>
-          <i class="port in" id="p-ks-in1"></i>
-          <i class="port in" id="p-ks-in2"></i>
-          <i class="port in" id="p-ks-in3"></i>
-          <i class="port in" id="p-ks-in4"></i>
-          <i class="port in" id="p-ks-in5"></i>
-          <i class="port in" id="p-ks-in6"></i>
-          <i class="port out" id="p-ks-out1"></i>
-          <i class="port out" id="p-ks-out2"></i>
-          <i class="port out" id="p-ks-out3"></i>
-          <i class="port out" id="p-ks-out4"></i>
-          <i class="port out" id="p-ks-out5"></i>
-          <i class="port out" id="p-ks-out6"></i>
-        </div>
+          <div class="tagbanner" id="tagBanner" hidden></div>
+          <div class="tagbanner" id="dateBanner" hidden></div>
+          <div class="posts" id="posts" data-layout="list"></div>
+        </section>
 
-        <div class="o-col" id="outputs" style="left:940px;top:440px">
-          <div class="node node-out" id="n-out1" data-style="0"><div class="node-hd">OUTPUT<i>1</i></div><img src="assets/style_cel.jpg" alt="赛璐璐结果"><i class="port in" id="p-out1-in"></i></div>
-          <div class="node node-out" id="n-out2" data-style="1"><div class="node-hd">OUTPUT<i>2</i></div><img src="assets/style_hand.jpg" alt="手绘结果"><i class="port in" id="p-out2-in"></i></div>
-          <div class="node node-out" id="n-out3" data-style="2"><div class="node-hd">OUTPUT<i>3</i></div><img src="assets/style_impress.jpg" alt="印象派结果"><i class="port in" id="p-out3-in"></i></div>
-          <div class="node node-out" id="n-out4" data-style="3"><div class="node-hd">OUTPUT<i>4</i></div><img src="assets/style_pencil.jpg" alt="速写结果"><i class="port in" id="p-out4-in"></i></div>
-          <div class="node node-out" id="n-out5" data-style="4"><div class="node-hd">OUTPUT<i>5</i></div><img src="assets/style_pixel.png" alt="像素结果"><i class="port in" id="p-out5-in"></i></div>
-          <div class="node node-out" id="n-out6" data-style="5"><div class="node-hd">OUTPUT<i>6</i></div><img src="assets/style_abstract.jpg" alt="抽象结果"><i class="port in" id="p-out6-in"></i></div>
-        </div>
+        <section class="view card viewcard" data-view="moments" hidden>
+          <div class="card__title viewcard__head">动态
+            <span class="viewcard__desc">随手记录的碎片</span>
+            <button type="button" class="mini-btn admin-only" id="momentAdd">＋ 发布动态</button>
+          </div>
+          <div id="momentsBox"></div>
+          <!-- 管理员专属的云端发布面板（默认隐藏） -->
+          <div id="cloudPublishPanel" style="display: none; margin-bottom: 20px; padding: 15px; background: #f0f0f0; border-radius: 8px;">
+            <textarea id="cloudPostContent" placeholder="写点新动态..." style="width: 100%; height: 80px; margin-bottom: 10px;"></textarea>
+            <button id="cloudPublishBtn" style="background: #ff6b6b; color: white; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer;">发布到云端 (GitHub)</button>
+            <span id="cloudStatus" style="margin-left: 10px; color: green;"></span>
+          </div>
+          <div id="momentsBox"></div>
+        </section>
+
+        <section class="view" data-view="study" hidden>
+          <div class="posts" data-list="study"></div>
+        </section>
+
+        <section class="view" data-view="life" hidden>
+          <div class="posts" data-list="life"></div>
+        </section>
+
+        <section class="view card viewcard" data-view="anime" hidden>
+          <div class="card__title viewcard__head">番剧
+            <span class="viewcard__desc">我的追番清单</span>
+          </div>
+          <div class="mgrid" id="animeGrid"></div>
+        </section>
+
+        <section class="view card viewcard" data-view="game" hidden>
+          <div class="card__title viewcard__head">游戏
+            <span class="viewcard__desc">玩过的和想玩的</span>
+          </div>
+          <div class="mgrid" id="gameGrid"></div>
+        </section>
+
+        <section class="view card viewcard" data-view="board" hidden>
+          <div class="card__title viewcard__head">留言板
+            <span class="viewcard__desc">留下你的脚印</span>
+          </div>
+          <div id="boardBox"></div>
+        </section>
+
       </div>
+
+      <!-- 右侧栏 -->
+      <aside class="aside aside--right">
+        <div class="card">
+          <div class="card__title">统计</div>
+          <div class="stats">
+            <div class="statrow"><span>内容</span><b id="statPosts">0</b></div>
+            <div class="statrow"><span>总字数</span><b id="statWords">0</b></div>
+            <div class="statrow"><span>运行天数</span><b id="statDays">0</b></div>
+            <div class="statrow"><span>最近更新</span><b id="statUpdate">—</b></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card__title">日历</div>
+          <div class="cal">
+            <div class="cal__head">
+              <button type="button" class="cal__nav" id="calPrev" aria-label="上个月">‹</button>
+              <b id="calTitle"></b>
+              <button type="button" class="cal__nav" id="calNext" aria-label="下个月">›</button>
+            </div>
+            <div class="cal__grid" id="calGrid"></div>
+          </div>
+        </div>
+      </aside>
+
     </div>
-    <div class="graph-tools">
-      <button type="button" id="zoomOut" aria-label="缩小">−</button>
-      <button type="button" id="zoomIn" aria-label="放大">+</button>
-      <button type="button" id="zoomFit" aria-label="适应窗口">FIT</button>
-    </div>
-  </div>
 
-  <p class="graph-note">虚线是数据流。画布可滚轮缩放、拖拽平移；悬停任一节点，相连的连线会亮起来。</p>
+    <footer class="foot">
+      <p id="footText"></p>
+      <p class="foot__dim">
+        © <span id="year"></span> <span id="footName"></span>
+        <span id="footExtra"></span>
+      </p>
+    </footer>
+  </main>
 
-  <div class="latent-teaser" style="margin-top:26px;border:2px solid var(--ink);box-shadow:6px 6px 0 var(--ink);background:var(--paper-2);padding:20px 22px;max-width:60em">
-    <p style="font:700 11px var(--mono);letter-spacing:.16em;color:var(--pink);margin:0 0 8px">NEXT / 06.5 · 潜空间投影</p>
-    <h3 style="font-size:19px;line-height:1.4;margin:0 0 10px">把「加噪」这件事，放进三维里看</h3>
-    <p style="font-size:14.5px;color:var(--ink-2);line-height:1.85;margin:0 0 12px">上面那条流水线把图编码成潜向量，再一步步加噪声。如果只取三张图的前向轨迹、把 12288 维压到三维，就能看见它们怎么从<strong>各自的原图点</strong>出发，被噪声越推越远。蓝点是原图，粉点是此刻，左下角的示意帧同步显示这一刻画面被吃掉了多少。</p>
-    <p style="font-size:13px;color:var(--mute);line-height:1.8;margin:0 0 18px">右侧「读图手册」分三步讲清：这是什么、怎么读、哪些地方只是近似（比如 3 维只装下了 38% 的方差）。建议先读第 01 页再看公式。</p>
-    <a href="latent.html" style="font-family:var(--mono);font-size:12px;letter-spacing:.08em;border:2px solid var(--ink);padding:9px 15px;display:inline-block;box-shadow:4px 4px 0 var(--ink);background:var(--yellow);text-decoration:none;color:var(--ink)">打开 3D 潜空间投影 →</a>
-  </div>
-</section>
-
-<!-- 06 -->
-<section class="wrap section reveal" id="noise">
-  <header class="sec-head">
-    <span class="idx">06</span>
-    <h2>加噪，再去噪</h2>
-  </header>
-  <p class="sec-lede">扩散模型就干两件事：把图一步步噪掉，再一步步还原。上面一行是原图走向纯噪声，下面一行是纯噪声长成成图。</p>
-
-  <div class="frames-hd"><span>FORWARD / 加噪</span><span>t : 0 → 1</span></div>
-  <div class="frames" id="forwardRow">
-    <figure><img src="assets/noise_f1.jpg" alt="加噪 0" loading="lazy"><figcaption><span>t=0.00</span><span>原图</span></figcaption></figure>
-    <figure><img src="assets/noise_f2.jpg" alt="加噪 0.25" loading="lazy"><figcaption><span>t=0.25</span><span>+ε</span></figcaption></figure>
-    <figure><img src="assets/noise_f3.jpg" alt="加噪 0.5" loading="lazy"><figcaption><span>t=0.50</span><span>+ε</span></figcaption></figure>
-    <figure><img src="assets/noise_f4.jpg" alt="加噪 0.75" loading="lazy"><figcaption><span>t=0.75</span><span>+ε</span></figcaption></figure>
-    <figure><img src="assets/noise_f5.jpg" alt="加噪 1" loading="lazy"><figcaption><span>t=1.00</span><span>纯噪声</span></figcaption></figure>
-  </div>
-
-  <div class="arrow-row">DENOISE</div>
-
-  <div class="frames-hd"><span>REVERSE / 去噪</span><span>t : 1 → 0</span></div>
-  <div class="frames" id="reverseRow">
-    <figure><img src="assets/noise_r5.jpg" alt="去噪起点" loading="lazy"><figcaption><span>t=1.00</span><span>纯噪声</span></figcaption></figure>
-    <figure><img src="assets/noise_r4.jpg" alt="去噪 0.75" loading="lazy"><figcaption><span>t=0.75</span><span>−ε</span></figcaption></figure>
-    <figure><img src="assets/noise_r3.jpg" alt="去噪 0.5" loading="lazy"><figcaption><span>t=0.50</span><span>−ε</span></figcaption></figure>
-    <figure><img src="assets/noise_r2.jpg" alt="去噪 0.25" loading="lazy"><figcaption><span>t=0.25</span><span>−ε</span></figcaption></figure>
-    <figure><img src="assets/noise_r1.jpg" alt="去噪完成" loading="lazy"><figcaption><span>t=0.00</span><span>成图</span></figcaption></figure>
-  </div>
-
-  <p class="caption-line">两行都按前向公式 x<sub>t</sub> = √ᾱ<sub>t</sub>·x₀ + √(1−ᾱ<sub>t</sub>)·ε 计算。反向一行是同一公式的倒放，用来说明“从噪声里长出图”，不代表逐帧的采样轨迹。</p>
-</section>
-
-<!-- 07 -->
-<section class="wrap section reveal" id="failure">
-  <header class="sec-head">
-    <span class="idx">07</span>
-    <h2>一次失败的生成</h2>
-  </header>
-  <p class="sec-lede">想把插画改成线稿，再让她保持人设、换个正面站姿、左手叉腰、右手按剑。结果是：<em>手崩了，脚断了，画风也没保住</em>。</p>
-
-  <div class="fail-grid">
-    <figure><img src="assets/train_source.jpg" alt="训练原图" loading="lazy"><figcaption><b>SOURCE</b>训练原图 · 手绘风单手提剑，作为参考输入</figcaption></figure>
-    <figure><img src="assets/fail_trace.jpg" alt="线稿化结果" loading="lazy"><figcaption><b>TRACE</b>线稿化失败：明暗被当成内容保留，线条断裂、结构走样</figcaption></figure>
-    <figure><img src="assets/fail_gen.jpg" alt="站姿生成结果" loading="lazy"><figcaption><b>RESULT</b>姿势勉强对上，右手变成捂裆，左脚错位</figcaption></figure>
-    <figure><img src="assets/fail_alt.jpg" alt="重跑结果" loading="lazy"><figcaption><b>RETRY</b>脚站平了，发型和衣服却跑了</figcaption></figure>
-  </div>
-
-  <div class="analysis">
-    <h3>四条原因</h3>
-    <ol>
-      <li><b>工具链缺零件。</b>本机只有一个写实底模，没有 ControlNet，也没有角色 LoRA。姿势只能靠图生图的剪影去“卡”：去噪一高，姿势散架；去噪一低，细节糊成一团。中间能用的窗口非常窄。</li>
-      <li><b>“线稿”这个要求和模型读图的方式冲突。</b>要的是去掉明暗、只留轮廓；模型看到的是一张有明暗的画，它会把体积当成内容本身保留下来，于是每次都偷偷把阴影加回去。文字指令描述的是“看起来怎样”，模型学的却是“像素怎么分布”。</li>
-      <li><b>训练数据不对路。</b>底模主要学写实人像，二次元的手、脚、持械姿势占比很低。手和脚本来就是低样本部位，一遇非常规姿势立刻暴露。脸还行、手必崩，原因就在这里。</li>
-      <li><b>训练量为零。</b>没有微调，就没有角色一致性。同一段提示词跑两次，得到的是两个不同的人——第三张就是这样：脚对了，发型和衣服全变了。</li>
-    </ol>
-    <p class="analysis-tail">还有个操作层面的错误：把“修”当成了“生成”。像素级修补补不出不存在的结构，补脚的四次尝试全部失败，最后只能退回原图。<b>能重跑解决的，别指望后期。</b></p>
-  </div>
-</section>
-
-<!-- 08 -->
-<section class="wrap section reveal" id="metrics">
-  <header class="sec-head">
-    <span class="idx">08</span>
-    <h2>怎么给这件事打分</h2>
-  </header>
-  <p class="sec-lede">一个分数答不了两个问题。内容有没有守住、风格有没有到位，得分开量。</p>
-
-  <div class="metric-cards">
-    <article>
-      <h3>LPIPS <span class="down">↓</span></h3>
-      <p class="metric-sub">CONTENT</p>
-      <p>比较生成图和原图在深度特征上的距离。越低越像原图，但也可能说明它压根没敢改。</p>
-    </article>
-    <article>
-      <h3>FID <span class="down">↓</span></h3>
-      <p class="metric-sub">STYLE</p>
-      <p>比较两批图的特征分布。它是分布之间的距离，不是“这两张像了百分之几”。</p>
-    </article>
-    <article>
-      <h3>ARTFID <span class="down">↓</span></h3>
-      <p class="metric-sub">OVERALL</p>
-      <p>把内容距离和风格分布距离合起来。Wright 和 Ommer 在 2022 年提出，和人的判断相关性更好。</p>
-    </article>
-  </div>
-
-  <div class="table-wrap">
-    <table>
-      <caption>CVPR 2024 / 20 张 MS-COCO 内容图 × 40 张 WikiArt 风格图 = 800 张生成图</caption>
-      <thead><tr><th>METHOD</th><th>LPIPS ↓</th><th>FID ↓</th><th>ARTFID ↓</th></tr></thead>
-      <tbody>
-        <tr><td>AdaLN</td><td>0.6076</td><td>18.242</td><td>30.933</td></tr>
-        <tr class="hi"><td>Style Injection</td><td>0.5055</td><td>18.131</td><td>28.801</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="caption-line">这组条件下三个指标都偏向 Style Injection。但数值只对同一套测试集有效，换图、换分辨率就得重测。</p>
-</section>
-
-<!-- 09 -->
-<section class="wrap section reveal" id="conclusion">
-  <header class="sec-head">
-    <span class="idx">09</span>
-    <h2>判断</h2>
-  </header>
-  <ol class="conclusions">
-    <li><b>模型擅长“补”，不擅长“记”。</b>给它 64 像素，它能画出一整条街，但那条街不是原来那条。分数再好看，也不等于它记住了原图。</li>
-    <li><b>风格迁移的上限不在风格，在内容。</b>画法怎么换都行，结构一崩就全崩。像素和抽象交给算法，就是因为规则是死的，内容不会跑。</li>
-    <li><b>评估要看两件事。</b>内容守住没有，风格到位没有。LPIPS 和 FID 各答一半，ArtFID 合起来也只是个参考。</li>
-  </ol>
-</section>
-
-</main>
-
-<footer class="foot">
-  <div class="wrap">
-    <span>ARTIST / DINO</span>
-    <span>LOCAL SDXL · PYTHON · CANVAS</span>
-  </div>
-</footer>
-
-<div class="lightbox" id="lightbox" hidden>
-  <button class="lb-close" id="lbClose" aria-label="关闭">×</button>
-  <div class="lb-body">
-    <figure class="lb-stage">
-      <img class="lb-base" id="lbBase" src="assets/source.jpg" alt="原图">
-      <img class="lb-top" id="lbTop" src="assets/source.jpg" alt="">
-      <span class="lb-divider" id="lbDivider"></span>
-    </figure>
-    <div class="lb-bar">
-      <strong id="lbName">—</strong>
-      <input type="range" id="lbRange" min="0" max="100" value="50" aria-label="拖动比较">
-    </div>
-    <p class="lb-tip">拖动滑块比较：左侧是风格图，右侧是原图 · ESC 关闭</p>
-  </div>
-</div>
-
-<script>
-(function () {
-  document.documentElement.classList.add('js');
-
-  /* ---------- 三组输入与六种画法（代号化，不出现具体名称） ---------- */
-  var SOURCES = [
-    { dir: 'assets/styles/01_sanhua/', name: 'A', dim: '1000×1312' },
-    { dir: 'assets/styles/02_chun/',   name: 'B', dim: '1000×1312' },
-    { dir: 'assets/styles/03_keleta/', name: 'C', dim: '1000×1312' }
-  ];
-  var STYLES = [
-    { key: 'cel',       file: '01_cel.jpg',     nm: 'cel',       text: 'flat cel shading, clean line art' },
-    { key: 'hand',      file: '02_hand.jpg',    nm: 'hand',      text: 'loose gouache, visible strokes' },
-    { key: 'impress',   file: '03_impress.jpg', nm: 'impression',text: 'impasto, broken colour' },
-    { key: 'sketch',    file: '04_sketch.jpg',  nm: 'sketch',    text: 'graphite, cross hatching' },
-    { key: 'pixel',     file: '05_pixel.png',   nm: 'pixel',     text: '96 px, 20 colour levels' },
-    { key: 'abstract',  file: '06_abstract.jpg',nm: 'abstract',  text: '6 colours, canvas grain' }
-  ];
-
-  /* progress */
-  var bar = document.getElementById('progress');
-  function onScroll() {
-    var h = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.width = (h > 0 ? (window.scrollY / h) * 100 : 0).toFixed(2) + '%';
-  }
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
-
-  /* reveal */
-  if ('IntersectionObserver' in window) {
-    var io = new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
-    }, { threshold: 0.06 });
-    document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
-  } else {
-    document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); });
-  }
-
-  /* ladder */
-  var sizes = [16, 32, 64, 128, 256];
-  var notes = [
-    '只剩一块配色。人形、屋顶、鸽子都糊在一起了。',
-    '明暗关系还在：上面亮、下面暗，屋顶和天空分成两块。',
-    '能认出人、屋顶和几只鸟。后面用它做还原。',
-    '细节回来了，但边缘还是软的，笔触全丢。',
-    '接近原图，差的只是笔触和质感。'
-  ];
-  var range = document.getElementById('ladder');
-  var limg = document.getElementById('ladderImg');
-  var lbl = document.getElementById('ladderLabel');
-  var note = document.getElementById('ladderNote');
-  function upd() {
-    var i = parseInt(range.value, 10);
-    limg.src = 'assets/step_' + sizes[i] + '.jpg';
-    lbl.textContent = sizes[i] + ' px';
-    note.textContent = notes[i];
-  }
-  range.addEventListener('input', upd);
-  upd();
-
-  /* codec */
-  var canvas = document.getElementById('codecCanvas');
-  var ctx = canvas.getContext('2d');
-  var blockInput = document.getElementById('blockSize');
-  var levelInput = document.getElementById('levels');
-  var blockVal = document.getElementById('blockVal');
-  var levelVal = document.getElementById('levelVal');
-  var roHex = document.getElementById('roHex');
-  var roRgb = document.getElementById('roRgb');
-  var roBin = document.getElementById('roBin');
-  var roCount = document.getElementById('roCount');
-  var roSize = document.getElementById('roSize');
-  var roPos = document.getElementById('roPos');
-  var roBits = document.getElementById('roBits');
-  var roOrig = document.getElementById('roOrig');
-  var roRatio = document.getElementById('roRatio');
-  var codecStat = document.getElementById('codecStat');
-  var hint = document.getElementById('codecHint');
-  var lens = document.getElementById('codecLens');
-  var lensGrid = document.getElementById('lensGrid');
-  var lensX = document.getElementById('lensX');
-  var origin = document.getElementById('codecOrigin');
-  var flowSteps = document.querySelectorAll('#codecFlow .flow__s');
-
-  var img = new Image();
-  var cells = [], cols = 0, rows = 0, bs = 14, lv = 8, hover = -1, locked = -1, reveal = 1, W = 0, H = 0;
-
-  function setFlow(n) {
-    flowSteps.forEach(function (s, i) {
-      s.classList.toggle('on', i === n);
-      s.classList.toggle('done', i < n);
-    });
-  }
-
-  function fitCodec() {
-    var maxW = canvas.parentElement.clientWidth;
-    W = Math.min(maxW, 700);
-    H = Math.round(W * 1317 / 1000);
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.style.width = W + 'px';
-    canvas.style.height = H + 'px';
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-  }
-
-  function sample() {
-    bs = parseInt(blockInput.value, 10);
-    lv = parseInt(levelInput.value, 10);
-    blockVal.textContent = bs + ' px';
-    levelVal.textContent = lv + ' 级';
-
-    cols = Math.ceil(W / bs);
-    rows = Math.ceil(H / bs);
-
-    var step = 255 / (lv - 1);
-    try {
-      var off = document.createElement('canvas');
-      off.width = cols; off.height = rows;
-      var octx = off.getContext('2d');
-      octx.imageSmoothingEnabled = true;
-      octx.drawImage(img, 0, 0, cols, rows);
-      var data = octx.getImageData(0, 0, cols, rows).data;
-      cells = new Array(cols * rows);
-      for (var i = 0; i < cols * rows; i++) {
-        var r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
-        var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-        if (mx - mn <= 22 || mx < 46) { var a0 = Math.round((r + g + b) / 3); r = g = b = a0; }
-        r = Math.min(255, Math.round(Math.round(r / step) * step));
-        g = Math.min(255, Math.round(Math.round(g / step) * step));
-        b = Math.min(255, Math.round(Math.round(b / step) * step));
-        cells[i] = [r, g, b];
-      }
-    } catch (err) {
-      cells = [];
-      hint.textContent = '画布读取被浏览器拦截，请用本地服务器打开';
+  <script src="js/posts.js"></script>
+  <script src="js/theme.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/cats.js"></script>
+  <script src="js/home.js"></script>
+  <script src="js/study.js"></script>
+  <script src="js/media.js"></script>
+  <script src="js/moments.js"></script>
+  <script src="js/board.js"></script>
+  <script src="js/gate.js"></script>
+  <script src="js/cloud-sync.js"></script>
+  <script>
+    // 留言板挂载：加一层保护，避免某个 js 没加载成功时整页后续脚本都停掉
+    if (window.BlogBoard) {
+      BlogBoard.mount(document.getElementById("boardBox"), "main", "留言板");
     }
+  </script>
 
-    var total = cols * rows;
-    var bits = total * 24;
-    var bytes = total * 3;
-    roCount.textContent = cols + ' × ' + rows + ' = ' + total.toLocaleString() + ' 块';
-    roBits.textContent = bits.toLocaleString() + ' bit (' + (bits / 8).toLocaleString() + ' B)';
-    roSize.textContent = bytes < 1024 ? bytes + ' B' : (bytes / 1024).toFixed(1) + ' KB';
-    var origBytes = 127327;
-    roOrig.textContent = '≈ 124 KB (JPEG)';
-    roRatio.textContent = '1 : ' + Math.round(origBytes / bytes).toLocaleString() + '（压缩倍数）';
-    codecStat.textContent = '每块 24 bit = 3 字节；' + total.toLocaleString() + ' 块共 ' + (bits / 8).toLocaleString() + ' 字节，约为原图的 1/' + Math.round(origBytes / bytes).toLocaleString() + '。';
-    hover = -1; locked = -1;
-    hint.textContent = '移动鼠标到任意色块上，看它的编码 · 点击色块锁定读数';
-    setFlow(2); // 量化完成
-    clearReadout();
-    paint();
-  }
+  <!-- 首屏轮播由 js/home.js 统一控制（图片在 js/posts.js 的 SCENES 里配置），
+       不要在 HTML 里再写一份定时器，否则两套会互相抢类名、图片闪一下就没了。 -->
 
-  function clearReadout() {
-    roPos.textContent = '—';
-    roHex.textContent = '#------';
-    roRgb.textContent = '—';
-    roBin.innerHTML = '<span class="muted">把鼠标放到色块上</span>';
-  }
-
-  function paint() {
-    /* 动画底片：未解码区域直接透出原图，色块解码后逐块覆盖其上 */
-    if (img.complete && img.naturalWidth > 0) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(img, 0, 0, W, H);
-      ctx.imageSmoothingEnabled = false;
-    } else {
-      ctx.fillStyle = '#12100e';
-      ctx.fillRect(0, 0, W, H);
-    }
-    var shown = Math.round(reveal * cells.length);
-    for (var i = 0; i < cells.length; i++) {
-      if (i >= shown) continue; /* 未解码部分保留底片原图 */
-      var c = cells[i];
-      var x = (i % cols) * bs, y = Math.floor(i / cols) * bs;
-      ctx.fillStyle = 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
-      ctx.fillRect(x, y, bs, bs);
-    }
-    var mark = locked >= 0 ? locked : hover;
-    if (mark >= 0) {
-      var hx = (mark % cols) * bs, hy = Math.floor(mark / cols) * bs;
-      ctx.strokeStyle = locked >= 0 ? '#0b0b0b' : '#ff2d78';
-      ctx.lineWidth = locked >= 0 ? 3 : 2;
-      ctx.strokeRect(hx + 1, hy + 1, bs - 2, bs - 2);
-      if (locked >= 0) {
-        ctx.strokeStyle = '#ffe600'; ctx.lineWidth = 1;
-        ctx.strokeRect(hx + 3, hy + 3, bs - 6, bs - 6);
-      }
-    }
-  }
-
-  function hex(c) {
-    return '#' + c.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('').toUpperCase();
-  }
-  function binHTML(c) {
-    var out = '';
-    for (var g = 0; g < 3; g++) {
-      var bits = ('00000000' + c[g].toString(2)).slice(-8);
-      for (var i = 0; i < 8; i++) out += '<i class="b' + g + '">' + bits[i] + '</i>';
-      if (g < 2) out += '<s>·</s>';
-    }
-    return out;
-  }
-
-  function showBlock(idx, col, row) {
-    var c = cells[idx];
-    roPos.textContent = 'R' + (row + 1) + ' C' + (col + 1);
-    roHex.textContent = hex(c);
-    roRgb.textContent = c[0] + ' , ' + c[1] + ' , ' + c[2];
-    roBin.innerHTML = binHTML(c);
-    setFlow(3); // 编码已读出
-  }
-
-  function drawLens(col, row) {
-    var frag = document.createDocumentFragment();
-    for (var dy = -1; dy <= 1; dy++) {
-      for (var dx = -1; dx <= 1; dx++) {
-        var i = document.createElement('i');
-        var cc = Math.min(cols - 1, Math.max(0, col + dx));
-        var rr = Math.min(rows - 1, Math.max(0, row + dy));
-        var cell = cells[rr * cols + cc];
-        i.style.background = 'rgb(' + cell[0] + ',' + cell[1] + ',' + cell[2] + ')';
-        if (dx === 0 && dy === 0) i.className = 'c';
-        frag.appendChild(i);
-      }
-    }
-    lensGrid.innerHTML = '';
-    lensGrid.appendChild(frag);
-    lensX.textContent = 'R' + (row + 1) + ' C' + (col + 1);
-  }
-
-  function inspect(ev) {
-    if (!cells.length) return;
-    var r = canvas.getBoundingClientRect();
-    var col = Math.floor((ev.clientX - r.left) / bs);
-    var row = Math.floor((ev.clientY - r.top) / bs);
-    if (col < 0 || row < 0 || col >= cols || row >= rows) { lens.classList.remove('show'); return; }
-    var idx = row * cols + col;
-    hover = idx;
-    showBlock(idx, col, row);
-    drawLens(col, row);
-    // 放大镜定位到 canvas 容器内（相对坐标）
-    lens.style.left = ((col + 0.5) * bs) + 'px';
-    lens.style.top = (row * bs) + 'px';
-    lens.classList.add('show');
-    if (locked < 0) hint.textContent = 'R' + (row + 1) + ' C' + (col + 1) + ' · 点击锁定 · 当前 ' + bs + 'px / ' + lv + '级';
-    paint();
-  }
-
-  canvas.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') inspect(e); });
-  canvas.addEventListener('pointerdown', function (e) {
-    inspect(e);
-    if (locked >= 0) { locked = -1; hint.textContent = '已解锁 · 移动鼠标继续查看'; }
-    else { locked = hover; hint.textContent = '已锁定 R' + (Math.floor(locked / cols) + 1) + ' C' + (locked % cols + 1) + ' · 再点一次解锁'; }
-    paint();
-  });
-  canvas.addEventListener('mouseleave', function () {
-    hover = -1;
-    lens.classList.remove('show');
-    if (locked < 0) {
-      hint.textContent = '移动鼠标到任意色块上，看它的编码 · 点击色块锁定读数';
-      clearReadout();
-      setFlow(2);
-    }
-    paint();
-  });
-
-  blockInput.addEventListener('input', function () { setFlow(1); sample(); });
-  levelInput.addEventListener('input', function () { setFlow(2); sample(); });
-
-  var raf = null;
-  document.getElementById('btnDecode').addEventListener('click', function () {
-    if (raf) cancelAnimationFrame(raf);
-    locked = -1; hover = -1;
-    var t0 = performance.now();
-    function step(t) {
-      var k = Math.min((t - t0) / 1400, 1);
-      reveal = k; paint();
-      if (k < 1) { raf = requestAnimationFrame(step); }
-      else { setFlow(4); hint.textContent = '解码完成 · 再点「解码动画」可重播'; }
-    }
-    reveal = 0;
-    setFlow(4);
-    hint.textContent = '解码中：从 0 个色块逐个写回，直到整张图出现…';
-    raf = requestAnimationFrame(step);
-  });
-  document.getElementById('btnReset').addEventListener('click', function () {
-    if (raf) cancelAnimationFrame(raf);
-    blockInput.value = 8;
-    levelInput.value = 8;
-    reveal = 1;
-    sample(); /* 重新采样：同步滑块读数、统计与画布（内部 paint + setFlow(2)） */
-    hint.textContent = '已还原 8px / 8 级 · 移动鼠标继续查看编码';
-  });
-
-  /* 按住看原图 */
-  var btnOrigin = document.getElementById('btnOrigin');
-  function showOrigin(on) { origin.classList.toggle('show', on); setFlow(on ? 0 : 2); }
-  btnOrigin.addEventListener('pointerdown', function () { showOrigin(true); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
-    btnOrigin.addEventListener(ev, function () { showOrigin(false); });
-  });
-
-  img.onload = function () { setFlow(1); fitCodec(); sample(); };
-  img.onerror = function () { hint.textContent = '图片加载失败'; };
-  img.src = 'data:image/jpeg;base64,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';
-
-  window.addEventListener('resize', function () { fitCodec(); sample(); });
-
-  /* ---------- node graph: pan / zoom / wires ---------- */
-  var graph = document.getElementById('graph');
-  var sizer = document.getElementById('graphSizer');
-  var world = document.getElementById('graphWorld');
-  var svg = document.getElementById('wires');
-  var GW = 1260, GH = 880, scale = 1;
-
-  function applyScale(s) {
-    scale = Math.max(0.22, Math.min(1.15, s));
-    sizer.style.width = (GW * scale) + 'px';
-    sizer.style.height = (GH * scale) + 'px';
-    world.style.transform = 'scale(' + scale + ')';
-    drawWires();
-  }
-
-  var LINKS = [
-    ['p-src-out', 'p-enc-in', 'p'],
-    ['p-enc-out', 'p-ks-latent', 'p']
-  ];
-  for (var li = 1; li <= 6; li++) LINKS.push(['p-pr' + li + '-out', 'p-ks-in' + li, 'c']);
-  for (var lo = 1; lo <= 6; lo++) LINKS.push(['p-ks-out' + lo, 'p-out' + lo + '-in', 'p']);
-
-  function layoutPorts() {
-    var ks = document.getElementById('n-ks');
-    var kr = ks.getBoundingClientRect();
-    var sc = scale || 1;
-    for (var i = 1; i <= 6; i++) {
-      var ip = document.getElementById('p-ks-in' + i);
-      var op = document.getElementById('p-ks-out' + i);
-      var y = (58 + (i - 1) * 44) * sc;
-      ip.style.top = (y / sc) + 'px';
-      op.style.top = (y / sc) + 'px';
-    }
-  }
-
-  function drawWires() {
-    var g = world.getBoundingClientRect();
-    var sc = scale || 1;
-    svg.setAttribute('viewBox', '0 0 ' + GW + ' ' + GH);
-    svg.style.width = GW + 'px';
-    svg.style.height = GH + 'px';
-    var html = '';
-    LINKS.forEach(function (lk) {
-      var a = document.getElementById(lk[0]);
-      var b = document.getElementById(lk[1]);
-      if (!a || !b) return;
-      var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-      var x1 = (ra.left + ra.width / 2 - g.left) / sc;
-      var y1 = (ra.top + ra.height / 2 - g.top) / sc;
-      var x2 = (rb.left + rb.width / 2 - g.left) / sc;
-      var y2 = (rb.top + rb.height / 2 - g.top) / sc;
-      var d;
-      if (Math.abs(x2 - x1) < 6) {
-        d = 'M' + x1 + ',' + y1 + ' L' + x2 + ',' + y2;
-      } else {
-        var dx = Math.max(40, Math.abs(x2 - x1) * 0.45);
-        d = 'M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2;
-      }
-      html += '<path class="' + lk[2] + '" d="' + d + '"></path>';
-    });
-    svg.innerHTML = html;
-  }
-
-  function fit() {
-    var pad = 8;
-    var s = Math.min((graph.clientWidth - pad * 2) / GW, (graph.clientHeight - pad * 2) / GH);
-    graph.scrollLeft = 0;
-    graph.scrollTop = 0;
-    applyScale(s);
-  }
-
-  document.getElementById('zoomIn').addEventListener('click', function () { applyScale(scale * 1.18); });
-  document.getElementById('zoomOut').addEventListener('click', function () { applyScale(scale / 1.18); });
-  document.getElementById('zoomFit').addEventListener('click', fit);
-
-  graph.addEventListener('wheel', function (e) {
-    if (!e.ctrlKey) return;
-    e.preventDefault();
-    applyScale(scale * (e.deltaY < 0 ? 1.1 : 0.9));
-  }, { passive: false });
-
-  var panning = false, px = 0, py = 0;
-  graph.addEventListener('pointerdown', function (e) {
-    if (e.target.closest('.node') || e.target.closest('.graph-tools')) return;
-    panning = true; px = e.clientX; py = e.clientY;
-    graph.style.cursor = 'grabbing';
-  });
-  window.addEventListener('pointermove', function (e) {
-    if (!panning) return;
-    graph.scrollLeft -= e.clientX - px;
-    graph.scrollTop -= e.clientY - py;
-    px = e.clientX; py = e.clientY;
-  });
-  window.addEventListener('pointerup', function () {
-    panning = false;
-    graph.style.cursor = '';
-  });
-
-  layoutPorts();
-  applyScale(0.42);
-  fit();
-  window.addEventListener('load', function () { layoutPorts(); fit(); });
-  window.addEventListener('resize', function () { layoutPorts(); drawWires(); });
-
-  document.querySelectorAll('.node').forEach(function (node) {
-    node.addEventListener('mouseenter', function () {
-      var ids = {};
-      node.querySelectorAll('.port').forEach(function (pt) { ids[pt.id] = true; });
-      document.querySelectorAll('#wires path').forEach(function (p, i) {
-        var hit = ids[LINKS[i][0]] || ids[LINKS[i][1]];
-        p.style.stroke = hit ? 'var(--pink)' : '';
-        p.style.strokeWidth = hit ? '3' : '';
-        p.style.opacity = hit ? '1' : '.16';
-      });
-    });
-    node.addEventListener('mouseleave', function () {
-      document.querySelectorAll('#wires path').forEach(function (p) {
-        p.style.stroke = ''; p.style.strokeWidth = ''; p.style.opacity = '';
-      });
-    });
-  });
-
-  /* ---------- 流水线控制：三图切换 + 单提示词模式 ---------- */
-  var curSource = 0, pvMode = 'all', oneStyle = 0;
-
-  function renderSource(si) {
-    curSource = si;
-    var S = SOURCES[si];
-    document.getElementById('srcImg').src = S.dir + '00_original.jpg';
-    document.getElementById('srcName').textContent = 'SOURCE ' + S.name;
-    document.getElementById('srcDim').textContent = S.dim;
-    // 六张输出图随输入组切换
-    for (var i = 0; i < STYLES.length; i++) {
-      var outImg = document.querySelector('#n-out' + (i + 1) + ' img');
-      if (outImg) outImg.src = S.dir + STYLES[i].file;
-    }
-    document.getElementById('plHint').textContent =
-      'SOURCE ' + S.name + ' · 六张输出已切换 · 点词条可换单条模式';
-  }
-
-  document.getElementById('srcSeg').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-s]');
-    if (!b) return;
-    [].forEach.call(this.querySelectorAll('button'), function (x) { x.classList.remove('on'); });
-    b.classList.add('on');
-    renderSource(+b.dataset.s);
-  });
-
-  /* 单提示词模式：把六条并为一条，词条在已有六条里选，生成图跟着变 */
-  var oneBox = document.getElementById('onePromptBox');
-  var oneSeg = document.getElementById('onePromptSeg');
-  oneSeg.innerHTML = STYLES.map(function (s, i) {
-    return '<button data-k="' + i + '"' + (i === 0 ? ' class="on"' : '') + '>' + s.nm + '</button>';
-  }).join('');
-
-  function applyPromptMode() {
-    var one = pvMode === 'one';
-    oneBox.hidden = !one;
-    var prompts = [].slice.call(document.querySelectorAll('#prompts .node-prompt'));
-    var outs = [].slice.call(document.querySelectorAll('#outputs .node-out'));
-    prompts.forEach(function (n, i) {
-      n.classList.toggle('is-pick', one && i === oneStyle);
-      n.classList.toggle('is-dim', one && i !== oneStyle);
-    });
-    outs.forEach(function (n, i) {
-      n.classList.toggle('is-pick', one && i === oneStyle);
-      n.classList.toggle('is-dim', one && i !== oneStyle);
-    });
-    if (one) {
-      // 把“单条提示词”节点文字改成当前词条，其余隐藏视觉由 dim 处理
-      var p = prompts[oneStyle];
-      if (p) {
-        var nm = p.querySelector('.nm'), bd = p.querySelector('.node-bd');
-        if (nm) nm.textContent = STYLES[oneStyle].nm;
-        if (bd) bd.lastChild.textContent = ' ' + STYLES[oneStyle].text;
-      }
-      document.getElementById('plHint').textContent =
-        '当前词条：' + STYLES[oneStyle].nm + ' → ' + STYLES[oneStyle].text + '（切换词条，输出图同步变化）';
-    } else {
-      document.getElementById('plHint').textContent = '全部 6 条提示词并行采样 · 三组共用同一套提示词';
-    }
-    // 隐藏/显示不影响连线坐标，重画一次
-    drawWires();
-  }
-
-  document.getElementById('pvSeg').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-v]');
-    if (!b) return;
-    [].forEach.call(this.querySelectorAll('button'), function (x) { x.classList.remove('on'); });
-    b.classList.add('on');
-    pvMode = b.dataset.v;
-    applyPromptMode();
-  });
-
-  oneSeg.addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-k]');
-    if (!b) return;
-    [].forEach.call(this.querySelectorAll('button'), function (x) { x.classList.remove('on'); });
-    b.classList.add('on');
-    oneStyle = +b.dataset.k;
-    // 恢复被上一条改写的文字
-    var prompts = document.querySelectorAll('#prompts .node-prompt');
-    STYLES.forEach(function (s, i) {
-      var n = prompts[i]; if (!n) return;
-      var nm = n.querySelector('.nm'), bd = n.querySelector('.node-bd');
-      if (nm) nm.textContent = s.nm;
-      if (bd) bd.lastChild.textContent = ' ' + s.text;
-    });
-    applyPromptMode();
-  });
-
-  renderSource(0);
-  applyPromptMode();
-
-  /* lightbox */
-  var lb = document.getElementById('lightbox');
-  var lbTop = document.getElementById('lbTop');
-  var lbName = document.getElementById('lbName');
-  var lbRange = document.getElementById('lbRange');
-  var lbDiv = document.getElementById('lbDivider');
-
-  function setSplit(v) {
-    var p = Math.max(0, Math.min(100, v));
-    lbTop.style.clipPath = 'inset(0 ' + (100 - p) + '% 0 0)';
-    lbDiv.style.left = p + '%';
-  }
-  function openLb(name, src) {
-    lbName.textContent = name.toUpperCase();
-    lbTop.src = src;
-    lbRange.value = 50;
-    setSplit(50);
-    lb.hidden = false;
-    document.body.style.overflow = 'hidden';
-  }
-  function closeLb() { lb.hidden = true; document.body.style.overflow = ''; }
-
-  var tileNames = STYLES.map(function (s) { return s.nm.toUpperCase(); });
-  function tileSrc(i) { return SOURCES[curSource].dir + STYLES[i].file; }
-  var current = 0;
-
-  document.querySelectorAll('#n-out1,#n-out2,#n-out3,#n-out4,#n-out5,#n-out6').forEach(function (n, i) {
-    n.style.cursor = 'pointer';
-    n.addEventListener('click', function () { current = i; openLb(tileNames[i], tileSrc(i)); });
-  });
-
-  lbRange.addEventListener('input', function () { setSplit(parseInt(lbRange.value, 10)); });
-  document.getElementById('lbClose').addEventListener('click', closeLb);
-  lb.addEventListener('click', function (e) { if (e.target === lb) closeLb(); });
-  document.addEventListener('keydown', function (e) {
-    if (lb.hidden) return;
-    if (e.key === 'Escape') { closeLb(); return; }
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      current = (current + (e.key === 'ArrowRight' ? 1 : -1) + 6) % 6;
-      openLb(tileNames[current], tileSrc(current));
-    }
-  });
-})();
-
-/* ---------- 静态 RGB 错位标题 + 故障色序号 + 条带小标题 ---------- */
-(function () {
-  /* 主标题：把文字克隆成多层图形（红/青完整色差 + 两条横向切片错位）
-     参考 RGB glitch 静帧：白色主体字，内部有红青错位带 */
-  var h1 = document.querySelector('.hero h1');
-  if (h1) {
-    var inner = h1.innerHTML; // 保留 <br> 换行
-    h1.innerHTML =
-      '<span class="gl-bg" aria-hidden="true"></span>' +
-      '<span class="gl-layer gl-r gl-edge-r" aria-hidden="true">' + inner + '</span>' +
-      '<span class="gl-layer gl-c gl-edge-c" aria-hidden="true">' + inner + '</span>' +
-      '<span class="gl-layer gl-r gl-slice-a" aria-hidden="true">' + inner + '</span>' +
-      '<span class="gl-layer gl-c gl-slice-b" aria-hidden="true">' + inner + '</span>' +
-      '<span class="gl-main">' + inner + '</span>';
-  }
-
-  var EN = {
-    '01': 'CONTENT / STYLE · SPLIT',
-    '02': 'THREE IMAGES · ONE METHOD',
-    '03': 'COMPRESS → RESTORE',
-    '04': 'IMAGE → BITS',
-    '05': 'ONE GENERATION · SIX NODES',
-    '06': 'ADD NOISE → DENOISE',
-    '07': 'A FAILED GENERATION',
-    '08': 'HOW TO SCORE IT',
-    '09': 'VERDICT'
-  };
-  var SYM = ['✦', '◆', '×', '✳', '◈', '⟋', '✕', '⌁', '✦'];
-  var heads = document.querySelectorAll('.sec-head');
-  for (var i = 0; i < heads.length; i++) {
-    var hd = heads[i];
-    var idx = hd.querySelector('.idx');
-    var h2 = hd.querySelector('h2');
-    if (!idx || !h2) continue;
-    var num = idx.textContent.trim();
-    var en = EN[num] || '';
-
-    // 板块序号：故障色错影需要 data-n
-    idx.setAttribute('data-n', num);
-    idx.classList.add('glitch-idx');
-
-    // 两条倾斜跑马灯，从页面最左 / 最右端起，交叉围住小标题
-    hd.classList.add('sec-head--banded');
-    for (var s = 0; s < 2; s++) {
-      var band = document.createElement('div');
-      band.className = 'tilt-band band-' + (s === 0 ? 'a' : 'b');
-      band.setAttribute('aria-hidden', 'true');
-      var track = document.createElement('div');
-      track.className = 'tilt-track';
-      var unit = s === 0
-        ? SYM[i % SYM.length] + ' ' + en + ' /// '
-        : '/// ' + en + ' ' + SYM[(i + 1) % SYM.length] + ' ';
-      track.textContent = unit.repeat(4);
-      band.appendChild(track);
-      hd.appendChild(band);
-    }
-
-    // 字幕：小标题英文名 + 符号修饰
-    var sub = document.createElement('span');
-    sub.className = 'band-sub';
-    sub.textContent = en;
-    h2.appendChild(sub);
-  }
-})();
-</script>
 </body>
 </html>
-
-
-
-
