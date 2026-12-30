@@ -21,7 +21,7 @@
     var mlp = box.querySelector('a[href="mlp/index.html"]');
     var agent = box.querySelector("[data-agent-lab-card]");
     var imageEval = box.querySelector("[data-ai-image-card]");
-    var fungus = box.querySelector("[data-fungus-card]");
+    var fugus = box.querySelector("[data-fugus-card]");
 
     if (!agent) agent = makeCard(
       "data-agent-lab-card",
@@ -41,8 +41,8 @@
       '<span class="tag">#生成式AI</span><span class="tag">#图像评估</span>'
     );
 
-    if (!fungus) fungus = makeCard(
-      "data-fungus-card",
+    if (!fugus) fugus = makeCard(
+      "data-fugus-card",
       "fugus/index.html",
       "菌体对抗 · Q-Learning 小游戏",
       "项目展示 · 强化学习",
@@ -53,11 +53,11 @@
     if (mlp) {
       if (mlp.nextElementSibling !== agent) mlp.insertAdjacentElement("afterend", agent);
       if (agent.nextElementSibling !== imageEval) agent.insertAdjacentElement("afterend", imageEval);
-      if (imageEval.nextElementSibling !== fungus) imageEval.insertAdjacentElement("afterend", fungus);
+      if (imageEval.nextElementSibling !== fugus) imageEval.insertAdjacentElement("afterend", fugus);
     } else {
       if (box.firstElementChild !== agent) box.insertBefore(agent, box.firstChild);
       if (agent.nextElementSibling !== imageEval) agent.insertAdjacentElement("afterend", imageEval);
-      if (imageEval.nextElementSibling !== fungus) imageEval.insertAdjacentElement("afterend", fungus);
+      if (imageEval.nextElementSibling !== fugus) imageEval.insertAdjacentElement("afterend", fugus);
     }
   }
 
