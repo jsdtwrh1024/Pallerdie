@@ -41,9 +41,9 @@
       '<span class="tag">#生成式AI</span><span class="tag">#图像评估</span>'
     );
 
-    if (!fungus) fungus = makeCard(
-      "data-fungus-card",
-      "fungus/index.html",
+    if (!fugus) fugus = makeCard(
+      "data-fugus-card",
+      "fugus/index.html",
       "菌体对抗 · Q-Learning 小游戏",
       "项目展示 · 强化学习",
       "Q-Learning 驱动的菌体实时生长，玩家用火、水、木、烟与 AI 对抗，包含记忆偏差、多母体、断连与连接等机制。",
