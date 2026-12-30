@@ -41,8 +41,8 @@
       '<span class="tag">#生成式AI</span><span class="tag">#图像评估</span>'
     );
 
-    if (!fugus) fugus = makeCard(
-      "data-fugus-card",
+    if (!fungus) fungus = makeCard(
+      "data-fungus-card",
       "fugus/index.html",
       "菌体对抗 · Q-Learning 小游戏",
       "项目展示 · 强化学习",
